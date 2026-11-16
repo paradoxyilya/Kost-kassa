@@ -1,0 +1,215 @@
+/*
+ * Kassa — дизайн-токены.
+ * Направление: «спокойный инструмент». Тёплая бумага, почти чёрный текст,
+ * один акцент (глубокий зелёный), линии 1px вместо теней.
+ * Подключается после `@import "tailwindcss"`.
+ */
+
+:root {
+  /* Поверхности */
+  --bg: #f7f6f3;
+  --surface: #fdfdfb;
+  --sunken: #efede8;
+  --line: #e4e1da;
+  --line-strong: #cdc9bf;
+
+  /* Текст */
+  --ink: #1a1a18;
+  --ink-2: #55534d;
+  --ink-3: #8b887f;
+
+  /* Акцент */
+  --accent: #1f5e4b;
+  --accent-hover: #184c3c;
+  --accent-soft: #e3ede8;
+  --accent-ink: #1f5e4b;
+  --on-accent: #ffffff;
+
+  /* Статусы — приглушённые */
+  --ok: #2e6b50;
+  --ok-soft: #e2eee7;
+  --warn: #8f6410;
+  --warn-soft: #f5ebd3;
+  --bad: #a33b2d;
+  --bad-soft: #f5e0db;
+  --info: #34607e;
+  --info-soft: #e0eaf1;
+
+  --overlay: rgb(26 26 24 / 0.42);
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  --bg: #131312;
+  --surface: #1b1b19;
+  --sunken: #232321;
+  --line: #2d2d29;
+  --line-strong: #44433d;
+
+  --ink: #eceae4;
+  --ink-2: #a8a59c;
+  --ink-3: #77746c;
+
+  --accent: #2b7860;
+  --accent-hover: #338a6f;
+  --accent-soft: #1b2e27;
+  --accent-ink: #74c0a4;
+  --on-accent: #ffffff;
+
+  --ok: #6db894;
+  --ok-soft: #1b2c24;
+  --warn: #d3a54a;
+  --warn-soft: #30281a;
+  --bad: #e0806f;
+  --bad-soft: #33201c;
+  --info: #7faed0;
+  --info-soft: #1c2832;
+
+  --overlay: rgb(0 0 0 / 0.62);
+  color-scheme: dark;
+}
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+@theme inline {
+  /* Палитра Tailwind по умолчанию отключена: доступны только токены системы. */
+  --color-*: initial;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-sunken: var(--sunken);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-ink: var(--accent-ink);
+  --color-on-accent: var(--on-accent);
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-bad: var(--bad);
+  --color-bad-soft: var(--bad-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-overlay: var(--overlay);
+
+  /* Шрифты */
+  --font-sans: "Onest Variable", "Onest", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, monospace;
+
+  /* Шкала размеров: 12 · 13 · 14 · 16 · 20 · 28 · 40 · 56 · 76 */
+  --text-*: initial;
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1rem;
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: 1.125rem;
+  --text-base: 0.875rem;
+  --text-base--line-height: 1.25rem;
+  --text-md: 1rem;
+  --text-md--line-height: 1.5rem;
+  --text-lg: 1.25rem;
+  --text-lg--line-height: 1.75rem;
+  --text-xl: 1.75rem;
+  --text-xl--line-height: 2.125rem;
+  --text-2xl: 2.5rem;
+  --text-2xl--line-height: 2.75rem;
+  --text-3xl: 3.5rem;
+  --text-3xl--line-height: 3.75rem;
+  --text-4xl: 4.75rem;
+  --text-4xl--line-height: 4.75rem;
+
+  /* Скругления 6–10px */
+  --radius-*: initial;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-full: 9999px;
+
+  /* Тень одна — только для всплывающих слоёв. */
+  --shadow-*: initial;
+  --shadow-pop: 0 12px 32px -12px rgb(26 26 24 / 0.22);
+
+  --animate-fade: k-fade 160ms ease-out;
+  --animate-rise: k-rise 180ms ease-out;
+  --animate-slide: k-slide 180ms ease-out;
+  --animate-pulse: k-pulse 1.4s ease-in-out infinite;
+
+  @keyframes k-fade {
+    from { opacity: 0; }
+  }
+  @keyframes k-rise {
+    from { opacity: 0; transform: translateY(8px); }
+  }
+  @keyframes k-slide {
+    from { opacity: 0; transform: translateX(16px); }
+  }
+  @keyframes k-pulse {
+    50% { opacity: 0.45; }
+  }
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    font-size: 16px;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    font-feature-settings: "ss01", "cv11";
+  }
+  :focus-visible {
+    outline: 2px solid var(--accent-ink);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: var(--accent-soft);
+    color: var(--ink);
+  }
+  button {
+    cursor: pointer;
+  }
+  .lucide {
+    stroke-width: 1.75;
+    flex-shrink: 0;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 1ms !important;
+      transition-duration: 1ms !important;
+    }
+  }
+}
+
+@layer utilities {
+  /* Суммы и количества: цифры одной ширины, столбцы не «пляшут» */
+  .num {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum";
+  }
+  /* Артикулы, штрихкоды, номера чеков, фискальные признаки */
+  .code {
+    font-family: var(--font-mono);
+    font-size: 0.92em;
+    letter-spacing: -0.01em;
+  }
+  .tnum {
+    font-variant-numeric: tabular-nums;
+  }
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+}

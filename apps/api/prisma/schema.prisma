@@ -44,11 +44,16 @@ enum MembershipStatus {
   SUSPENDED
 }
 
+enum OtpChannel {
+  EMAIL
+  SMS
+}
+
 enum OtpPurpose {
   LOGIN
   REGISTER
   TWO_FACTOR
-  PHONE_CHANGE
+  CONTACT_CHANGE
 }
 
 enum SubscriptionStatus {
@@ -330,6 +335,7 @@ model Organization {
   products             Product[]
   variants             ProductVariant[]
   barcodes             Barcode[]
+  branchPrices         BranchPrice[]
   productImages        ProductImage[]
   stockBalances        StockBalance[]
   stockLots            StockLot[]
@@ -374,8 +380,8 @@ model Organization {
 /// Глобальная учётная запись человека. Один пользователь может состоять в нескольких организациях.
 model User {
   id            String    @id @default(uuid(7)) @db.Uuid
-  phone         String    @unique @db.VarChar(16) // E.164: +7XXXXXXXXXX
-  email         String?   @unique
+  email         String    @unique // основной логин: вход по коду из письма
+  phone         String?   @unique @db.VarChar(16) // E.164: +7XXXXXXXXXX
   fullName      String
   passwordHash  String? // argon2id; вход по OTP возможен без пароля
   locale        Locale    @default(ru)
@@ -391,16 +397,17 @@ model User {
 }
 
 model OtpCode {
-  id         String     @id @default(uuid(7)) @db.Uuid
-  phone      String     @db.VarChar(16)
-  purpose    OtpPurpose
-  codeHash   String
-  attempts   Int        @default(0)
-  expiresAt  DateTime
-  consumedAt DateTime?
-  createdAt  DateTime   @default(now())
+  id          String     @id @default(uuid(7)) @db.Uuid
+  channel     OtpChannel @default(EMAIL)
+  destination String // email или телефон
+  purpose     OtpPurpose
+  codeHash    String
+  attempts    Int        @default(0)
+  expiresAt   DateTime
+  consumedAt  DateTime?
+  createdAt   DateTime   @default(now())
 
-  @@index([phone, purpose, createdAt])
+  @@index([destination, purpose, createdAt])
 }
 
 /// Refresh-сессия. Токен хранится только в виде хэша, ротация при каждом обновлении.
@@ -574,6 +581,7 @@ model Branch {
 
   organization     Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   members          MembershipBranch[]
+  prices           BranchPrice[]
   warehouses       Warehouse[]
   cashRegisters    CashRegister[]
   moneyAccounts    MoneyAccount[]
@@ -795,6 +803,7 @@ model ProductVariant {
   organization       Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   product            Product               @relation(fields: [productId], references: [id])
   barcodes           Barcode[]
+  branchPrices       BranchPrice[]
   balances           StockBalance[]
   lots               StockLot[]
   movements          StockMovement[]
@@ -820,6 +829,22 @@ model Barcode {
 
   @@unique([organizationId, code])
   @@index([variantId])
+}
+
+/// Цена варианта в конкретном филиале. Нет строки — действует ProductVariant.price.
+model BranchPrice {
+  organizationId String   @db.Uuid
+  branchId       String   @db.Uuid
+  variantId      String   @db.Uuid
+  price          BigInt
+  updatedAt      DateTime @updatedAt
+
+  organization Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch       Branch         @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  variant      ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+
+  @@id([branchId, variantId])
+  @@index([organizationId, variantId])
 }
 
 model ProductImage {

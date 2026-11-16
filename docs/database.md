@@ -1,6 +1,6 @@
 # Схема базы данных
 
-Источник истины — [`apps/api/prisma/schema.prisma`](../apps/api/prisma/schema.prisma): 61 таблица, 40 перечислений. Ниже — ER-диаграммы по предметным областям (показаны ключевые поля; `organizationId` есть во всех таблицах арендатора и на диаграммах опущен).
+Источник истины — [`apps/api/prisma/schema.prisma`](../apps/api/prisma/schema.prisma): 62 таблицы, 40 перечислений. Ниже — ER-диаграммы по предметным областям (показаны ключевые поля; `organizationId` есть во всех таблицах арендатора и на диаграммах опущен).
 
 ## Соглашения
 
@@ -33,6 +33,7 @@ erDiagram
   Organization ||--o{ AuditLog : "журнал"
 
   User { uuid id PK
+    string email UK
     string phone UK
     string passwordHash
     string totpSecret }
@@ -82,6 +83,8 @@ erDiagram
   Product ||--|{ ProductVariant : "варианты (SKU)"
   Product ||--o{ ProductImage : ""
   ProductVariant ||--o{ Barcode : ""
+  ProductVariant ||--o{ BranchPrice : "цена в филиале"
+  Branch ||--o{ BranchPrice : ""
 
   CashRegister { uuid id PK
     string name
@@ -310,7 +313,7 @@ erDiagram
 
 | Таблица | Назначение |
 |---|---|
-| `OtpCode` | Одноразовые коды входа (хэш, попытки, срок) |
+| `OtpCode` | Одноразовые коды входа: канал (email / SMS), хэш, попытки, срок |
 | `Device` | Устройства для офлайн-синхронизации и push |
 | `Integration` | Настройки адаптеров (SMS, телефония, эквайринг, ОФД, ЭСФ) |
 | `ApiKey`, `WebhookEndpoint`, `WebhookDelivery` | Публичный API и исходящие вебхуки |
