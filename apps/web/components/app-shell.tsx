@@ -2,12 +2,12 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, ChevronsUpDown, FileText, LayoutDashboard, Menu, Package, Receipt, ScanLine, Settings, Truck, UserCog, Users, Wallet, Wrench } from "lucide-react";
+import { BarChart3, FileText, LogOut, LayoutDashboard, Menu, Package, Receipt, ScanLine, Settings, Truck, UserCog, Users, Wallet, Wrench } from "lucide-react";
 import { useState } from "react";
 import { cn, IconButton, Modal } from "@kassa/ui";
 import { Logo } from "./logo";
 import { ThemeToggle } from "./theme-toggle";
-import { STORE } from "@/lib/mock";
+import { useSession } from "@/lib/session";
 
 export const NAV = [
   { group: "Работа", items: [
@@ -69,29 +69,35 @@ function PosLink({ className }: { className?: string }) {
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const [menu, setMenu] = useState(false);
+  const { me, logout } = useSession();
+  const orgName = me?.organization?.name ?? "";
+  const sub = me?.subscription;
+  const planLine = !sub ? "" : sub.status === "TRIAL" ? `Пробный период · ${sub.trialDaysLeft} дн.` : `Тариф «${sub.planName}»`;
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[248px_1fr]">
       <aside className="sticky top-0 hidden h-dvh flex-col border-r border-line px-3 py-4 lg:flex">
         <Link href="/" className="px-3 py-1">
           <Logo />
         </Link>
-        <button className="mt-4 flex items-center justify-between gap-2 rounded-md border border-line px-3 py-2 text-left transition-colors duration-150 hover:bg-sunken/60">
-          <span className="min-w-0">
-            <span className="block truncate text-base font-medium text-ink">{STORE.org}</span>
-            <span className="block truncate text-xs text-ink-3">{STORE.plan}</span>
-          </span>
-          <ChevronsUpDown size={16} className="text-ink-3" />
-        </button>
+        <Link href="/settings?tab=plan" className="mt-4 block rounded-md border border-line px-3 py-2 transition-colors duration-150 hover:bg-sunken/60">
+          <span className="block truncate text-base font-medium text-ink">{orgName}</span>
+          <span className="block truncate text-xs text-ink-3">{planLine}</span>
+        </Link>
         <PosLink className="mt-3" />
         <div className="no-scrollbar mt-5 min-h-0 flex-1 overflow-y-auto">
           <NavList />
         </div>
         <div className="flex items-center justify-between border-t border-line pt-3 pl-3">
           <span className="min-w-0">
-            <span className="block truncate text-sm font-medium text-ink">Мадина Ахметова</span>
-            <span className="block text-xs text-ink-3">Владелец</span>
+            <span className="block truncate text-sm font-medium text-ink">{me?.user.fullName || me?.user.email}</span>
+            <span className="block truncate text-xs text-ink-3">{me?.membership?.role.name}</span>
           </span>
-          <ThemeToggle />
+          <span className="flex shrink-0">
+            <ThemeToggle />
+            <IconButton label="Выйти" onClick={() => void logout()}>
+              <LogOut size={18} />
+            </IconButton>
+          </span>
         </div>
       </aside>
 
@@ -114,7 +120,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <main className="mx-auto w-full max-w-[1280px] px-4 py-6 sm:px-8 sm:py-8">{children}</main>
       </div>
 
-      <Modal open={menu} onClose={() => setMenu(false)} title={STORE.org} description={STORE.plan}>
+      <Modal open={menu} onClose={() => setMenu(false)} title={orgName} description={planLine}>
         <NavList onNavigate={() => setMenu(false)} />
       </Modal>
     </div>

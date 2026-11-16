@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "@fontsource-variable/onest";
 import "@fontsource-variable/jetbrains-mono";
 import "./globals.css";
-import { ToastProvider } from "@kassa/ui";
+import { Providers } from "@/components/providers";
 
 export const metadata: Metadata = {
   title: { default: "Kassa — касса, склад и учёт для малого бизнеса", template: "%s · Kassa" },
@@ -28,7 +28,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
       <body>
-        <ToastProvider>{children}</ToastProvider>
+        <Providers>{children}</Providers>
       </body>
     </html>
   );

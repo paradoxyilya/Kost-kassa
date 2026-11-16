@@ -416,6 +416,7 @@ model Session {
   userId           String    @db.Uuid
   refreshTokenHash String    @unique
   familyId         String    @db.Uuid // обнаружение повторного использования токена
+  organizationId   String?   @db.Uuid // организация, выбранная в этой сессии
   deviceId         String?   @db.Uuid
   userAgent        String?
   ip               String?

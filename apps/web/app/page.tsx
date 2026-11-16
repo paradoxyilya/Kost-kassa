@@ -142,10 +142,10 @@ export default function Landing() {
           </nav>
           <div className="flex items-center gap-1">
             <ThemeToggle />
-            <Link href="/dashboard" className="hidden h-10 items-center px-3 text-base font-medium text-ink-2 transition-colors duration-150 hover:text-ink sm:flex">
+            <Link href="/login" className="hidden h-10 items-center px-3 text-base font-medium text-ink-2 transition-colors duration-150 hover:text-ink sm:flex">
               Войти
             </Link>
-            <Link href="/pos" className="flex h-10 items-center rounded-md bg-accent px-4 text-base font-medium text-on-accent transition-colors duration-150 hover:bg-accent-hover">
+            <Link href="/login" className="flex h-10 items-center rounded-md bg-accent px-4 text-base font-medium text-on-accent transition-colors duration-150 hover:bg-accent-hover">
               Начать бесплатно
             </Link>
           </div>
@@ -164,7 +164,7 @@ export default function Landing() {
               Kassa заменяет кассовый аппарат, складскую таблицу и тетрадь с долгами. Работает в браузере и на телефоне, продаёт без интернета и показывает, сколько вы на самом деле зарабатываете.
             </p>
             <div className="flex flex-col gap-3 sm:flex-row">
-              <Link href="/pos" className={cn(cta, "bg-accent text-on-accent hover:bg-accent-hover")}>
+              <Link href="/login" className={cn(cta, "bg-accent text-on-accent hover:bg-accent-hover")}>
                 Начать бесплатно
                 <ArrowRight size={18} />
               </Link>
@@ -272,7 +272,7 @@ export default function Landing() {
                   <span className="text-base text-ink-3">{plan.priceMonthly ? "в месяц" : "навсегда"}</span>
                 </p>
                 <Link
-                  href="/pos"
+                  href="/login"
                   className={cn(cta, "mt-6 h-11 text-base", plan.code === "STANDARD" ? "bg-accent text-on-accent hover:bg-accent-hover" : "border border-line-strong bg-surface text-ink hover:bg-sunken")}
                 >
                   {plan.priceMonthly ? `Попробовать ${TRIAL_DAYS} дней` : "Начать бесплатно"}
@@ -338,7 +338,7 @@ export default function Landing() {
         <div className="mx-auto flex max-w-[1200px] flex-col items-start justify-between gap-8 px-4 py-16 sm:px-8 lg:flex-row lg:items-end">
           <h2 className="max-w-[18ch] text-2xl font-semibold tracking-tight text-ink sm:text-3xl">Первый чек — через пять минут.</h2>
           <div className="flex flex-col items-start gap-3">
-            <Link href="/pos" className={cn(cta, "h-14 bg-accent px-6 text-on-accent hover:bg-accent-hover")}>
+            <Link href="/login" className={cn(cta, "h-14 bg-accent px-6 text-on-accent hover:bg-accent-hover")}>
               Начать бесплатно
               <ArrowRight size={18} />
             </Link>

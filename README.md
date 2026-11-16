@@ -20,8 +20,8 @@ NestJS · PostgreSQL · Prisma · Redis + BullMQ · Next.js · Tailwind CSS · R
 | № | Этап | Статус |
 |---|---|---|
 | 1 | Архитектура, монорепозиторий, схема БД | готово |
-| 2 | Дизайн-система и макеты ключевых экранов | на согласовании |
-| 3 | Бэкенд: авторизация, организации, роли и права | — |
+| 2 | Дизайн-система и макеты ключевых экранов | готово |
+| 3 | Бэкенд: авторизация, организации, роли и права | на согласовании |
 | 4 | Касса, смены, mock-ОФД | — |
 | 5 | Склад, закупки, ЭДО | — |
 | 6 | CRM, деньги, персонал, филиалы | — |
@@ -30,19 +30,38 @@ NestJS · PostgreSQL · Prisma · Redis + BullMQ · Next.js · Tailwind CSS · R
 | 9 | Лендинг, тарифы, локализация | — |
 | 10 | Тесты, Docker, деплой, документация | — |
 
-## Запуск макетов
+## Запуск
+
+Нужны Node.js 22, pnpm 10 и Docker.
 
 ```bash
 pnpm install
-pnpm --filter @kassa/web dev
+docker compose up -d                       # PostgreSQL, Redis, Mailpit
+cp apps/api/.env.example apps/api/.env     # задайте APP_SECRET: openssl rand -hex 32
+cp apps/web/.env.example apps/web/.env.local
+pnpm db:deploy                             # миграции
+pnpm dev                                   # API :4000, веб :3000
 ```
 
-Откройте http://localhost:3000 — лендинг, `/pos` — касса, `/dashboard` — обзор, `/stock` — склад, `/design` — дизайн-система.
+- Веб — http://localhost:3000, вход — `/login`
+- Документация API (Swagger) — http://localhost:4000/docs
+- Письма с кодами входа — http://localhost:8025 (Mailpit)
 
-## Проверка схемы
+### Настоящая отправка писем
+
+Код входа уходит через любой SMTP — достаточно одной переменной `SMTP_URL` в `apps/api/.env`:
+
+| Сервис | Значение |
+|---|---|
+| Resend | `smtps://resend:re_КЛЮЧ@smtp.resend.com:465` и `MAIL_FROM` с адресом на подтверждённом домене |
+| Gmail | `smtps://вы%40gmail.com:ПАРОЛЬ_ПРИЛОЖЕНИЯ@smtp.gmail.com:465` |
+
+Без `SMTP_URL` код пишется в лог сервера.
+
+## Проверка
 
 ```bash
-pnpm install
-cp apps/api/.env.example apps/api/.env
-pnpm db:validate
+pnpm typecheck
+pnpm test        # e2e API на базе kassa_test; письма принимает встроенный SMTP-сервер
+pnpm build
 ```

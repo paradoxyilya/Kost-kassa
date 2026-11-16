@@ -1,5 +1,10 @@
 import { AppShell } from "@/components/app-shell";
+import { RequireSession } from "@/lib/session";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
-  return <AppShell>{children}</AppShell>;
+  return (
+    <RequireSession>
+      <AppShell>{children}</AppShell>
+    </RequireSession>
+  );
 }

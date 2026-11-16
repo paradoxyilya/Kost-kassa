@@ -2,7 +2,9 @@
   "name": "kassa",
   "private": true,
   "packageManager": "pnpm@10.28.0",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "dev": "turbo run dev",
     "build": "turbo run build",
@@ -11,10 +13,23 @@
     "test": "turbo run test",
     "db:validate": "pnpm --filter @kassa/api exec prisma validate",
     "db:migrate": "pnpm --filter @kassa/api exec prisma migrate dev",
-    "db:seed": "pnpm --filter @kassa/api run seed"
+    "db:deploy": "pnpm --filter @kassa/api exec prisma migrate deploy"
   },
   "devDependencies": {
     "turbo": "^2.5.0",
     "typescript": "^5.8.0"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "@nestjs/core",
+      "@prisma/client",
+      "@prisma/engines",
+      "prisma",
+      "argon2",
+      "sharp",
+      "esbuild",
+      "@swc/core",
+      "unrs-resolver"
+    ]
   }
 }

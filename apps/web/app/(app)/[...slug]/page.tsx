@@ -11,9 +11,8 @@ const SECTIONS: Record<string, { title: string; stage: number; text: string }> =
   customers: { title: "Клиенты", stage: 6, text: "База клиентов, бонусы, сегменты и рассылки." },
   money: { title: "Деньги", stage: 6, text: "Счета, приходы и расходы по статьям, отчёт ДДС." },
   documents: { title: "Документы", stage: 5, text: "Счета, накладные, акты, ЭСФ и СНТ." },
-  staff: { title: "Сотрудники", stage: 6, text: "Роли, права, журнал действий и зарплата." },
+  staff: { title: "Сотрудники", stage: 6, text: "Расчёт зарплаты и журнал действий. Приглашения, роли и права уже работают в разделе «Настройки»." },
   reports: { title: "Отчёты", stage: 7, text: "Продажи, ABC-анализ и экспорт в Excel и PDF." },
-  settings: { title: "Настройки", stage: 3, text: "Реквизиты, НДС, филиалы, кассы и тариф." },
 };
 
 export function generateStaticParams() {
