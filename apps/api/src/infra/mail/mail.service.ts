@@ -13,7 +13,16 @@ export class MailService {
   private readonly logger = new Logger("Mail");
   private readonly transport: Transporter | null = env().SMTP_URL ? createTransport(env().SMTP_URL) : null;
 
+  /** Последние письма для тестового ящика. Заполняется только при DEV_MAILBOX=true вне production. */
+  readonly devMailbox: { id: number; to: string; subject: string; html: string; at: string }[] = [];
+  readonly devMailboxEnabled = env().DEV_MAILBOX === "true" && env().NODE_ENV !== "production";
+
   private async send(to: string, mail: { subject: string; text: string; html: string }): Promise<boolean> {
+    if (this.devMailboxEnabled) {
+      this.devMailbox.unshift({ id: Date.now(), to, subject: mail.subject, html: mail.html, at: new Date().toISOString() });
+      this.devMailbox.length = Math.min(this.devMailbox.length, 30);
+      if (!this.transport) return true;
+    }
     if (!this.transport) return false;
     await this.transport.sendMail({ from: env().MAIL_FROM, to, ...mail });
     return true;

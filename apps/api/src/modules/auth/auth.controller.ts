@@ -20,7 +20,7 @@ function setCookie(res: Response, refreshToken: string) {
     httpOnly: true,
     sameSite: "lax",
     secure: env().NODE_ENV === "production",
-    path: "/auth",
+    path: "/",
     maxAge: env().REFRESH_TTL_DAYS * 86_400_000,
   });
 }
@@ -88,7 +88,7 @@ export class AuthController {
   @HttpCode(204)
   async logout(@Auth() auth: AuthContext, @Res({ passthrough: true }) res: Response) {
     await this.auth.logout(auth);
-    res.clearCookie(COOKIE, { path: "/auth" });
+    res.clearCookie(COOKIE, { path: "/" });
   }
 
   @ApiBearerAuth()

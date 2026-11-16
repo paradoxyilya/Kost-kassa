@@ -1,6 +1,7 @@
 /** Клиент API: access-токен живёт в памяти, refresh — в httpOnly-cookie. */
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
+// По умолчанию запросы идут на тот же домен и проксируются на API (см. rewrites в next.config.ts).
+const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "/api";
 
 export class ApiError extends Error {
   constructor(

@@ -1,4 +1,4 @@
-import { Controller, Get, Module } from "@nestjs/common";
+import { Controller, Get, Module, NotFoundException } from "@nestjs/common";
 import { APP_FILTER, APP_GUARD, APP_PIPE } from "@nestjs/core";
 import { ThrottlerGuard, ThrottlerModule } from "@nestjs/throttler";
 import { ZodValidationPipe } from "nestjs-zod";
@@ -7,6 +7,7 @@ import { Public } from "./common/auth-context";
 import { AuthGuard } from "./common/auth.guard";
 import { AllExceptionsFilter } from "./common/errors";
 import { InfraModule } from "./infra/infra.module";
+import { MailService } from "./infra/mail/mail.service";
 import { PrismaService } from "./infra/prisma.service";
 import { AuditController } from "./modules/audit/audit.controller";
 import { AuthController } from "./modules/auth/auth.controller";
@@ -31,9 +32,22 @@ class HealthController {
   }
 }
 
+/** Тестовый почтовый ящик для демонстраций. Вне режима DEV_MAILBOX отвечает 404. */
+@Controller("dev/mail")
+class DevMailController {
+  constructor(private readonly mail: MailService) {}
+
+  @Public()
+  @Get()
+  list() {
+    if (!this.mail.devMailboxEnabled) throw new NotFoundException();
+    return this.mail.devMailbox;
+  }
+}
+
 @Module({
   imports: [InfraModule, ThrottlerModule.forRoot({ throttlers: [{ name: "default", ttl: 60_000, limit: 240 }], skipIf: () => env().NODE_ENV === "test" })],
-  controllers: [HealthController, AuthController, OrganizationsController, BranchesController, RolesController, StaffController, AuditController, BillingController],
+  controllers: [HealthController, DevMailController, AuthController, OrganizationsController, BranchesController, RolesController, StaffController, AuditController, BillingController],
   providers: [
     AuthService,
     TokensService,

@@ -7,6 +7,8 @@ const schema = z.object({
   APP_SECRET: z.string().min(32, "APP_SECRET должен быть не короче 32 символов"),
   WEB_URL: z.string().default("http://localhost:3000"),
   SMTP_URL: z.string().optional(),
+  // Тестовый почтовый ящик: письма видны на странице /dev/mail. Только для демонстраций, в production игнорируется.
+  DEV_MAILBOX: z.enum(["true", "false"]).default("false"),
   MAIL_FROM: z.string().default("Kassa <no-reply@kassa.local>"),
   ACCESS_TTL_SEC: z.coerce.number().int().default(900),
   REFRESH_TTL_DAYS: z.coerce.number().int().default(30),

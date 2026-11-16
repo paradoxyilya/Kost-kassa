@@ -157,6 +157,14 @@ function LoginForm() {
           disabled={busy}
         />
       </Field>
+      {step === "code" && process.env.NEXT_PUBLIC_DEV_MAILBOX === "true" && (
+        <p className="mt-4 border-l-2 border-line-strong py-1 pl-4 text-sm text-ink-2">
+          Демо-режим: письма не уходят наружу.{" "}
+          <a href="/dev/mail" target="_blank" className="font-medium text-accent-ink underline-offset-4 hover:underline">
+            Открыть тестовый ящик
+          </a>
+        </p>
+      )}
       {step === "code" && (
         <Button variant="ghost" block disabled={resendIn > 0 || busy} onClick={() => void sendCode()} className="mt-4">
           {resendIn > 0 ? `Отправить снова через ${resendIn} сек` : "Отправить код снова"}
