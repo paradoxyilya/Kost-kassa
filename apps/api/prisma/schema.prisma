@@ -1,0 +1,1756 @@
+// Kassa — схема базы данных (PostgreSQL)
+//
+// Соглашения:
+//  • id — UUID v7 (упорядочен по времени, может генерироваться клиентом офлайн).
+//  • Деньги — BigInt в тиынах (1 ₸ = 100 тиын). Никаких float.
+//  • Количество — Decimal(14,3) (весовой и штучный товар без ошибок округления).
+//  • Ставки и проценты — Int в базисных пунктах (bp): 1600 = 16,00 %.
+//  • organizationId есть в каждой таблице арендатора (изоляция + RLS).
+//  • deletedAt — мягкое удаление справочников и документов.
+//  • createdById / actorId — id записи Membership (сотрудника) без FK-связи в Prisma,
+//    чтобы не раздувать модель; целостность проверяется сервисом и аудитом.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ───────────────────────────── Перечисления ─────────────────────────────
+
+enum Locale {
+  ru
+  kk
+  en
+}
+
+enum LegalForm {
+  TOO
+  IP
+  OTHER
+}
+
+enum CostingMethod {
+  AVERAGE
+  FIFO
+}
+
+enum MembershipStatus {
+  INVITED
+  ACTIVE
+  SUSPENDED
+}
+
+enum OtpPurpose {
+  LOGIN
+  REGISTER
+  TWO_FACTOR
+  PHONE_CHANGE
+}
+
+enum SubscriptionStatus {
+  TRIAL
+  ACTIVE
+  PAST_DUE
+  CANCELLED
+}
+
+enum MoneyAccountType {
+  CASH
+  BANK
+  CARD
+  EWALLET
+}
+
+enum MoneyDirection {
+  INCOME
+  EXPENSE
+}
+
+enum MoneyTransactionType {
+  INCOME
+  EXPENSE
+  TRANSFER
+}
+
+enum CashflowActivity {
+  OPERATING
+  INVESTING
+  FINANCING
+}
+
+enum ProductType {
+  GOOD
+  SERVICE
+}
+
+enum VatMode {
+  DEFAULT // ставка организации
+  EXEMPT // без НДС
+  CUSTOM // своя ставка (vatRateBp)
+}
+
+enum StockDocumentType {
+  RECEIPT // приход
+  TRANSFER // перемещение
+  WRITE_OFF // списание
+  INVENTORY // инвентаризация
+}
+
+enum StockDocumentStatus {
+  DRAFT
+  IN_PROGRESS // ревизия в процессе подсчёта
+  POSTED
+  CANCELLED
+}
+
+enum StockMovementType {
+  RECEIPT
+  SALE
+  REFUND
+  TRANSFER_OUT
+  TRANSFER_IN
+  WRITE_OFF
+  INVENTORY_SURPLUS
+  INVENTORY_SHORTAGE
+  SERVICE_USE
+}
+
+enum PurchaseRequestKind {
+  TO_STOCK
+  FOR_ORDER
+}
+
+enum PurchaseRequestStatus {
+  NEW
+  APPROVED
+  ORDERED
+  CLOSED
+  CANCELLED
+}
+
+enum PurchaseOrderStatus {
+  DRAFT
+  SENT
+  PARTIALLY_RECEIVED
+  RECEIVED
+  CANCELLED
+}
+
+enum OfdProvider {
+  MOCK
+  TRANSTELECOM
+  KAZAKHTELECOM
+  JUSAN_MOBILE
+}
+
+enum ShiftStatus {
+  OPEN
+  CLOSED
+}
+
+enum CashOperationType {
+  CASH_IN
+  CASH_OUT
+}
+
+enum SaleType {
+  SALE
+  REFUND
+}
+
+enum SaleStatus {
+  DRAFT
+  PARKED // отложенный чек
+  COMPLETED
+  CANCELLED
+}
+
+enum PaymentMethod {
+  CASH
+  CARD
+  KASPI_QR
+  BANK_TRANSFER
+  BONUS
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+}
+
+enum FiscalReceiptKind {
+  SALE
+  REFUND
+  CASH_IN
+  CASH_OUT
+  X_REPORT
+  Z_REPORT
+}
+
+enum FiscalStatus {
+  PENDING // в очереди на отправку
+  SENT // принят ОФД
+  OFFLINE // пробит в автономном режиме, ждёт досылки
+  FAILED
+}
+
+enum DeliveryChannel {
+  PRINT
+  SMS
+  WHATSAPP
+  EMAIL
+}
+
+enum DeliveryStatus {
+  QUEUED
+  SENT
+  DELIVERED
+  FAILED
+}
+
+enum CustomerType {
+  PERSON
+  COMPANY
+}
+
+enum BonusTransactionType {
+  EARN
+  SPEND
+  ADJUST
+  EXPIRE
+}
+
+enum CampaignStatus {
+  DRAFT
+  SCHEDULED
+  SENDING
+  SENT
+  CANCELLED
+}
+
+enum CallDirection {
+  INBOUND
+  OUTBOUND
+}
+
+enum ServiceOrderStatus {
+  NEW
+  IN_PROGRESS
+  WAITING_PARTS
+  READY
+  ISSUED
+  CANCELLED
+}
+
+enum ServiceItemKind {
+  PART
+  WORK
+}
+
+enum PayrollStatus {
+  DRAFT
+  APPROVED
+  PAID
+}
+
+enum DocumentType {
+  INVOICE // счёт на оплату
+  WAYBILL // накладная
+  ACT // акт выполненных работ
+  ESF // электронный счёт-фактура
+  SNT // сопроводительная накладная на товары
+}
+
+enum DocumentStatus {
+  DRAFT
+  ISSUED
+  SENT
+  ACCEPTED
+  REJECTED
+  CANCELLED
+}
+
+enum IntegrationKind {
+  SMS
+  TELEPHONY
+  ACQUIRING
+  OFD
+  ESF
+}
+
+enum WebhookDeliveryStatus {
+  PENDING
+  DELIVERED
+  FAILED
+}
+
+// ─────────────────── Организации, пользователи, доступ ───────────────────
+
+model Organization {
+  id             String        @id @default(uuid(7)) @db.Uuid
+  name           String
+  legalName      String?
+  legalForm      LegalForm     @default(IP)
+  bin            String?       @db.VarChar(12) // БИН / ИИН
+  address        String?
+  phone          String?
+  email          String?
+  logoUrl        String?
+  isVatPayer     Boolean       @default(false)
+  vatRateBp      Int           @default(1600) // настраиваемая ставка НДС
+  vatCertificate String? // серия/номер свидетельства по НДС
+  currency       String        @default("KZT") @db.Char(3)
+  defaultLocale  Locale        @default(ru)
+  timezone       String        @default("Asia/Almaty")
+  costingMethod  CostingMethod @default(AVERAGE)
+  bonusEarnBp    Int           @default(0) // % начисления бонусов с покупки
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  deletedAt      DateTime?
+
+  subscription         Subscription?
+  memberships          Membership[]
+  roles                Role[]
+  devices              Device[]
+  auditLogs            AuditLog[]
+  branches             Branch[]
+  warehouses           Warehouse[]
+  cashRegisters        CashRegister[]
+  moneyAccounts        MoneyAccount[]
+  moneyCategories      MoneyCategory[]
+  moneyTransactions    MoneyTransaction[]
+  units                Unit[]
+  categories           Category[]
+  products             Product[]
+  variants             ProductVariant[]
+  barcodes             Barcode[]
+  productImages        ProductImage[]
+  stockBalances        StockBalance[]
+  stockLots            StockLot[]
+  stockMovements       StockMovement[]
+  stockDocuments       StockDocument[]
+  stockDocumentItems   StockDocumentItem[]
+  suppliers            Supplier[]
+  purchaseRequests     PurchaseRequest[]
+  purchaseRequestItems PurchaseRequestItem[]
+  purchaseOrders       PurchaseOrder[]
+  purchaseOrderItems   PurchaseOrderItem[]
+  shifts               Shift[]
+  cashOperations       CashOperation[]
+  sales                Sale[]
+  saleItems            SaleItem[]
+  payments             Payment[]
+  fiscalReceipts       FiscalReceipt[]
+  receiptDeliveries    ReceiptDelivery[]
+  customers            Customer[]
+  bonusTransactions    BonusTransaction[]
+  segments             Segment[]
+  campaigns            Campaign[]
+  messages             Message[]
+  callRecords          CallRecord[]
+  serviceOrders        ServiceOrder[]
+  serviceOrderItems    ServiceOrderItem[]
+  serviceOrderEvents   ServiceOrderEvent[]
+  payrollRuns          PayrollRun[]
+  payrollItems         PayrollItem[]
+  documents            Document[]
+  documentItems        DocumentItem[]
+  printTemplates       PrintTemplate[]
+  integrations         Integration[]
+  apiKeys              ApiKey[]
+  webhookEndpoints     WebhookEndpoint[]
+  webhookDeliveries    WebhookDelivery[]
+  notifications        Notification[]
+  numberSequences      NumberSequence[]
+  idempotencyKeys      IdempotencyKey[]
+}
+
+/// Глобальная учётная запись человека. Один пользователь может состоять в нескольких организациях.
+model User {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  phone         String    @unique @db.VarChar(16) // E.164: +7XXXXXXXXXX
+  email         String?   @unique
+  fullName      String
+  passwordHash  String? // argon2id; вход по OTP возможен без пароля
+  locale        Locale    @default(ru)
+  totpSecret    String? // зашифрован (AES-GCM), 2FA для владельца
+  totpEnabledAt DateTime?
+  lastLoginAt   DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  deletedAt     DateTime?
+
+  memberships Membership[]
+  sessions    Session[]
+}
+
+model OtpCode {
+  id         String     @id @default(uuid(7)) @db.Uuid
+  phone      String     @db.VarChar(16)
+  purpose    OtpPurpose
+  codeHash   String
+  attempts   Int        @default(0)
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime   @default(now())
+
+  @@index([phone, purpose, createdAt])
+}
+
+/// Refresh-сессия. Токен хранится только в виде хэша, ротация при каждом обновлении.
+model Session {
+  id               String    @id @default(uuid(7)) @db.Uuid
+  userId           String    @db.Uuid
+  refreshTokenHash String    @unique
+  familyId         String    @db.Uuid // обнаружение повторного использования токена
+  deviceId         String?   @db.Uuid
+  userAgent        String?
+  ip               String?
+  expiresAt        DateTime
+  revokedAt        DateTime?
+  createdAt        DateTime  @default(now())
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  device Device? @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([familyId])
+}
+
+/// Устройство (телефон, планшет-касса). Нужно для офлайн-синхронизации.
+model Device {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  organizationId String    @db.Uuid
+  name           String
+  platform       String // ios | android | web
+  appVersion     String?
+  pushToken      String?
+  lastSyncAt     DateTime?
+  createdAt      DateTime  @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  sessions     Session[]
+  sales        Sale[]
+
+  @@index([organizationId])
+}
+
+model Role {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  organizationId String    @db.Uuid
+  name           String
+  isSystem       Boolean   @default(false) // Владелец, Администратор, Кассир, Кладовщик…
+  permissions    String[] // коды прав: "pos.sale.create", "stock.receipt.post", …
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  deletedAt      DateTime?
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  memberships  Membership[]
+
+  @@unique([organizationId, name])
+}
+
+/// Сотрудник = участие пользователя в организации.
+model Membership {
+  id                    String           @id @default(uuid(7)) @db.Uuid
+  organizationId        String           @db.Uuid
+  userId                String           @db.Uuid
+  roleId                String           @db.Uuid
+  status                MembershipStatus @default(ACTIVE)
+  isOwner               Boolean          @default(false)
+  position              String?
+  pinHash               String? // быстрый вход на кассе по PIN
+  allBranches           Boolean          @default(false)
+  // Зарплата: оклад + проценты
+  baseSalary            BigInt           @default(0)
+  salesPercentBp        Int              @default(0)
+  serviceOrderPercentBp Int              @default(0)
+  hiredAt               DateTime?
+  firedAt               DateTime?
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
+  deletedAt             DateTime?
+
+  organization  Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user          User               @relation(fields: [userId], references: [id])
+  role          Role               @relation(fields: [roleId], references: [id])
+  branches      MembershipBranch[]
+  shiftsOpened  Shift[]            @relation("ShiftOpenedBy")
+  shiftsClosed  Shift[]            @relation("ShiftClosedBy")
+  sales         Sale[]
+  serviceOrders ServiceOrder[]     @relation("ServiceOrderAssignee")
+  serviceWorks  ServiceOrderItem[]
+  payrollItems  PayrollItem[]
+  callRecords   CallRecord[]
+  notifications Notification[]
+
+  @@unique([organizationId, userId])
+  @@index([userId])
+}
+
+model MembershipBranch {
+  membershipId String @db.Uuid
+  branchId     String @db.Uuid
+
+  membership Membership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  branch     Branch     @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@id([membershipId, branchId])
+}
+
+/// Журнал действий. Только добавление.
+model AuditLog {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @db.Uuid
+  actorId        String?  @db.Uuid // Membership.id; null — система / API-ключ
+  action         String // "sale.complete", "product.update", "role.permissions.change"
+  entityType     String
+  entityId       String?
+  changes        Json? // { before, after } — только изменённые поля
+  ip             String?
+  userAgent      String?
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, createdAt])
+  @@index([organizationId, entityType, entityId])
+  @@index([organizationId, actorId, createdAt])
+}
+
+// ───────────────────────────── Тарифы ─────────────────────────────
+
+/// Глобальный справочник тарифов. null в лимите = без ограничений.
+model Plan {
+  id           String  @id @default(uuid(7)) @db.Uuid
+  code         String  @unique // FREE | STANDARD | UNLIMITED
+  name         String
+  priceMonthly BigInt  @default(0)
+  maxEmployees Int?
+  maxRegisters Int?
+  maxBranches  Int?
+  features     Json    @default("{}") // флаги модулей: { "edo": true, "api": false, … }
+  isPublic     Boolean @default(true)
+  sortOrder    Int     @default(0)
+
+  subscriptions Subscription[]
+}
+
+model Subscription {
+  id                 String             @id @default(uuid(7)) @db.Uuid
+  organizationId     String             @unique @db.Uuid
+  planId             String             @db.Uuid
+  status             SubscriptionStatus @default(TRIAL)
+  trialEndsAt        DateTime? // +30 дней от регистрации
+  currentPeriodStart DateTime?
+  currentPeriodEnd   DateTime?
+  cancelledAt        DateTime?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  plan         Plan         @relation(fields: [planId], references: [id])
+}
+
+// ──────────────────── Филиалы, склады, кассы ────────────────────
+
+model Branch {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  organizationId String    @db.Uuid
+  name           String
+  address        String?
+  phone          String?
+  isActive       Boolean   @default(true)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  deletedAt      DateTime?
+
+  organization     Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  members          MembershipBranch[]
+  warehouses       Warehouse[]
+  cashRegisters    CashRegister[]
+  moneyAccounts    MoneyAccount[]
+  sales            Sale[]
+  serviceOrders    ServiceOrder[]
+  purchaseRequests PurchaseRequest[]
+
+  @@index([organizationId])
+}
+
+model Warehouse {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  organizationId String    @db.Uuid
+  branchId       String    @db.Uuid
+  name           String
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  deletedAt      DateTime?
+
+  organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch         Branch          @relation(fields: [branchId], references: [id])
+  cashRegisters  CashRegister[]
+  balances       StockBalance[]
+  lots           StockLot[]
+  movements      StockMovement[]
+  documents      StockDocument[] @relation("StockDocumentWarehouse")
+  incomingDocs   StockDocument[] @relation("StockDocumentTargetWarehouse")
+  purchaseOrders PurchaseOrder[]
+  sales          Sale[]
+  serviceOrders  ServiceOrder[]
+
+  @@index([organizationId, branchId])
+}
+
+/// Касса (ККМ) — точка продажи, зарегистрированная в ОФД.
+model CashRegister {
+  id                 String      @id @default(uuid(7)) @db.Uuid
+  organizationId     String      @db.Uuid
+  branchId           String      @db.Uuid
+  warehouseId        String      @db.Uuid // склад, с которого списывается товар
+  moneyAccountId     String      @db.Uuid // денежный ящик кассы
+  name               String
+  ofdProvider        OfdProvider @default(MOCK)
+  registrationNumber String? // РНМ в КГД
+  serialNumber       String? // заводской номер ККМ
+  ofdConfig          Json? // зашифрованные токены/идентификаторы ОФД
+  isActive           Boolean     @default(true)
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
+  deletedAt          DateTime?
+
+  organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch         Branch          @relation(fields: [branchId], references: [id])
+  warehouse      Warehouse       @relation(fields: [warehouseId], references: [id])
+  moneyAccount   MoneyAccount    @relation(fields: [moneyAccountId], references: [id])
+  shifts         Shift[]
+  sales          Sale[]
+  fiscalReceipts FiscalReceipt[]
+
+  @@index([organizationId, branchId])
+}
+
+// ───────────────────────────── Деньги ─────────────────────────────
+
+model MoneyAccount {
+  id             String           @id @default(uuid(7)) @db.Uuid
+  organizationId String           @db.Uuid
+  branchId       String?          @db.Uuid
+  name           String
+  type           MoneyAccountType
+  balance        BigInt           @default(0) // кэш; источник истины — MoneyTransaction
+  bankName       String?
+  iban           String?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  deletedAt      DateTime?
+
+  organization  Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch        Branch?            @relation(fields: [branchId], references: [id])
+  cashRegisters CashRegister[]
+  transactions  MoneyTransaction[] @relation("MoneyTxAccount")
+  incoming      MoneyTransaction[] @relation("MoneyTxToAccount")
+  payments      Payment[]
+
+  @@index([organizationId])
+}
+
+/// Статья доходов / расходов.
+model MoneyCategory {
+  id             String           @id @default(uuid(7)) @db.Uuid
+  organizationId String           @db.Uuid
+  parentId       String?          @db.Uuid
+  name           String
+  direction      MoneyDirection
+  activity       CashflowActivity @default(OPERATING) // раздел ДДС
+  isSystem       Boolean          @default(false) // «Продажи», «Закупка товара», «Зарплата»
+  deletedAt      DateTime?
+
+  organization Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  parent       MoneyCategory?     @relation("MoneyCategoryTree", fields: [parentId], references: [id])
+  children     MoneyCategory[]    @relation("MoneyCategoryTree")
+  transactions MoneyTransaction[]
+
+  @@index([organizationId])
+}
+
+/// Движение денег. amount всегда > 0, знак определяется type.
+model MoneyTransaction {
+  id             String               @id @default(uuid(7)) @db.Uuid
+  organizationId String               @db.Uuid
+  type           MoneyTransactionType
+  accountId      String               @db.Uuid
+  toAccountId    String?              @db.Uuid // для TRANSFER
+  categoryId     String?              @db.Uuid
+  amount         BigInt
+  occurredAt     DateTime
+  comment        String?
+  customerId     String?              @db.Uuid
+  supplierId     String?              @db.Uuid
+  sourceType     String? // "payment" | "cash_operation" | "purchase_order" | "payroll" | …
+  sourceId       String?              @db.Uuid
+  createdById    String?              @db.Uuid
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+  deletedAt      DateTime?
+
+  organization Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  account      MoneyAccount   @relation("MoneyTxAccount", fields: [accountId], references: [id])
+  toAccount    MoneyAccount?  @relation("MoneyTxToAccount", fields: [toAccountId], references: [id])
+  category     MoneyCategory? @relation(fields: [categoryId], references: [id])
+  customer     Customer?      @relation(fields: [customerId], references: [id])
+  supplier     Supplier?      @relation(fields: [supplierId], references: [id])
+
+  @@index([organizationId, occurredAt])
+  @@index([organizationId, accountId, occurredAt])
+  @@index([organizationId, sourceType, sourceId])
+  @@index([organizationId, supplierId])
+}
+
+// ───────────────────────────── Номенклатура ─────────────────────────────
+
+model Unit {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  organizationId String    @db.Uuid
+  name           String // «Штука»
+  shortName      String // «шт»
+  code           String? // код единицы для ЭСФ/СНТ
+  isFractional   Boolean   @default(false) // кг, л, м — дробное количество
+  deletedAt      DateTime?
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  products     Product[]
+
+  @@unique([organizationId, shortName])
+}
+
+model Category {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  organizationId String    @db.Uuid
+  parentId       String?   @db.Uuid
+  name           String
+  sortOrder      Int       @default(0)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  deletedAt      DateTime?
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  parent       Category?    @relation("CategoryTree", fields: [parentId], references: [id])
+  children     Category[]   @relation("CategoryTree")
+  products     Product[]
+
+  @@index([organizationId, parentId])
+}
+
+/// Карточка товара или услуги. Продаётся и учитывается всегда вариант (SKU).
+model Product {
+  id             String      @id @default(uuid(7)) @db.Uuid
+  organizationId String      @db.Uuid
+  categoryId     String?     @db.Uuid
+  unitId         String      @db.Uuid
+  type           ProductType @default(GOOD)
+  name           String
+  description    String?
+  hasVariants    Boolean     @default(false)
+  trackStock     Boolean     @default(true)
+  vatMode        VatMode     @default(DEFAULT)
+  vatRateBp      Int? // только для vatMode = CUSTOM
+  tnvedCode      String? // ТН ВЭД для ЭСФ/СНТ
+  isActive       Boolean     @default(true)
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+  deletedAt      DateTime?
+
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  category     Category?        @relation(fields: [categoryId], references: [id])
+  unit         Unit             @relation(fields: [unitId], references: [id])
+  variants     ProductVariant[]
+  images       ProductImage[]
+
+  @@index([organizationId, categoryId])
+  @@index([organizationId, name])
+}
+
+model ProductVariant {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  organizationId String    @db.Uuid
+  productId      String    @db.Uuid
+  name           String? // «Чёрный / 128 ГБ»; null — единственный вариант
+  sku            String
+  attributes     Json? // { "Цвет": "Чёрный", "Память": "128 ГБ" }
+  price          BigInt // розничная цена
+  purchasePrice  BigInt    @default(0) // последняя закупочная
+  minStock       Decimal?  @db.Decimal(14, 3) // минимальный остаток для уведомления
+  isActive       Boolean   @default(true)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  deletedAt      DateTime?
+
+  organization       Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  product            Product               @relation(fields: [productId], references: [id])
+  barcodes           Barcode[]
+  balances           StockBalance[]
+  lots               StockLot[]
+  movements          StockMovement[]
+  stockDocumentItems StockDocumentItem[]
+  requestItems       PurchaseRequestItem[]
+  orderItems         PurchaseOrderItem[]
+  saleItems          SaleItem[]
+  serviceItems       ServiceOrderItem[]
+  documentItems      DocumentItem[]
+
+  @@unique([organizationId, sku])
+  @@index([productId])
+}
+
+model Barcode {
+  id             String @id @default(uuid(7)) @db.Uuid
+  organizationId String @db.Uuid
+  variantId      String @db.Uuid
+  code           String
+
+  organization Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  variant      ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, code])
+  @@index([variantId])
+}
+
+model ProductImage {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @db.Uuid
+  productId      String   @db.Uuid
+  url            String // ключ в S3-совместимом хранилище
+  sortOrder      Int      @default(0)
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  product      Product      @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId])
+}
+
+// ───────────────────────────── Склад ─────────────────────────────
+
+/// Текущий остаток (кэш поверх StockMovement). Обновляется в одной транзакции с движением.
+model StockBalance {
+  organizationId String   @db.Uuid
+  warehouseId    String   @db.Uuid
+  variantId      String   @db.Uuid
+  quantity       Decimal  @default(0) @db.Decimal(14, 3)
+  reserved       Decimal  @default(0) @db.Decimal(14, 3) // под заказы сервиса
+  avgCost        BigInt   @default(0) // средняя себестоимость единицы, тиын
+  updatedAt      DateTime @updatedAt
+
+  organization Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  warehouse    Warehouse      @relation(fields: [warehouseId], references: [id])
+  variant      ProductVariant @relation(fields: [variantId], references: [id])
+
+  @@id([warehouseId, variantId])
+  @@index([organizationId, variantId])
+}
+
+/// Партия прихода — для себестоимости по FIFO.
+model StockLot {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @db.Uuid
+  warehouseId    String   @db.Uuid
+  variantId      String   @db.Uuid
+  documentItemId String?  @db.Uuid
+  receivedAt     DateTime
+  initialQty     Decimal  @db.Decimal(14, 3)
+  remainingQty   Decimal  @db.Decimal(14, 3)
+  unitCost       BigInt
+
+  organization Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  warehouse    Warehouse          @relation(fields: [warehouseId], references: [id])
+  variant      ProductVariant     @relation(fields: [variantId], references: [id])
+  documentItem StockDocumentItem? @relation(fields: [documentItemId], references: [id])
+
+  @@index([warehouseId, variantId, receivedAt])
+  @@index([organizationId])
+}
+
+/// Журнал движений товара. Только добавление; исправление — сторнирующей записью.
+model StockMovement {
+  id             String            @id @default(uuid(7)) @db.Uuid
+  organizationId String            @db.Uuid
+  warehouseId    String            @db.Uuid
+  variantId      String            @db.Uuid
+  type           StockMovementType
+  quantity       Decimal           @db.Decimal(14, 3) // со знаком: + приход, − расход
+  unitCost       BigInt
+  totalCost      BigInt // со знаком
+  sourceType     String // "sale" | "stock_document" | "service_order"
+  sourceId       String            @db.Uuid
+  occurredAt     DateTime
+  createdById    String?           @db.Uuid
+  createdAt      DateTime          @default(now())
+
+  organization Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  warehouse    Warehouse      @relation(fields: [warehouseId], references: [id])
+  variant      ProductVariant @relation(fields: [variantId], references: [id])
+
+  @@index([organizationId, variantId, occurredAt])
+  @@index([organizationId, warehouseId, occurredAt])
+  @@index([organizationId, sourceType, sourceId])
+}
+
+/// Складской документ: приход, перемещение, списание, инвентаризация.
+model StockDocument {
+  id                String              @id @default(uuid(7)) @db.Uuid
+  organizationId    String              @db.Uuid
+  type              StockDocumentType
+  status            StockDocumentStatus @default(DRAFT)
+  number            String
+  warehouseId       String              @db.Uuid
+  targetWarehouseId String?             @db.Uuid // для TRANSFER
+  supplierId        String?             @db.Uuid // для RECEIPT
+  purchaseOrderId   String?             @db.Uuid
+  reason            String? // причина списания
+  comment           String?
+  totalCost         BigInt              @default(0)
+  postedAt          DateTime?
+  createdById       String?             @db.Uuid
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+  deletedAt         DateTime?
+
+  organization    Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  warehouse       Warehouse           @relation("StockDocumentWarehouse", fields: [warehouseId], references: [id])
+  targetWarehouse Warehouse?          @relation("StockDocumentTargetWarehouse", fields: [targetWarehouseId], references: [id])
+  supplier        Supplier?           @relation(fields: [supplierId], references: [id])
+  purchaseOrder   PurchaseOrder?      @relation(fields: [purchaseOrderId], references: [id])
+  items           StockDocumentItem[]
+  documents       Document[]
+
+  @@unique([organizationId, type, number])
+  @@index([organizationId, type, createdAt])
+  @@index([organizationId, supplierId])
+}
+
+model StockDocumentItem {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @db.Uuid
+  documentId     String   @db.Uuid
+  variantId      String   @db.Uuid
+  quantity       Decimal  @db.Decimal(14, 3) // для INVENTORY = countedQty − expectedQty
+  unitCost       BigInt   @default(0)
+  expectedQty    Decimal? @db.Decimal(14, 3) // учётный остаток на момент ревизии
+  countedQty     Decimal? @db.Decimal(14, 3) // фактически посчитано
+
+  organization Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  document     StockDocument  @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  variant      ProductVariant @relation(fields: [variantId], references: [id])
+  lots         StockLot[]
+
+  @@unique([documentId, variantId])
+  @@index([organizationId])
+}
+
+// ─────────────────────── Закупки и поставщики ───────────────────────
+
+model Supplier {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  organizationId String    @db.Uuid
+  name           String
+  bin            String?   @db.VarChar(12)
+  contactName    String?
+  phone          String?
+  email          String?
+  address        String?
+  iban           String?
+  balance        BigInt    @default(0) // кэш взаиморасчётов: > 0 — мы должны поставщику
+  note           String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  deletedAt      DateTime?
+
+  organization   Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  purchaseOrders PurchaseOrder[]
+  stockDocuments StockDocument[]
+  transactions   MoneyTransaction[]
+  documents      Document[]
+
+  @@index([organizationId, name])
+}
+
+/// Заявка на закупку: на склад или под конкретный заказ клиента.
+model PurchaseRequest {
+  id             String                @id @default(uuid(7)) @db.Uuid
+  organizationId String                @db.Uuid
+  branchId       String?               @db.Uuid
+  number         String
+  kind           PurchaseRequestKind   @default(TO_STOCK)
+  status         PurchaseRequestStatus @default(NEW)
+  serviceOrderId String?               @db.Uuid
+  customerId     String?               @db.Uuid
+  comment        String?
+  createdById    String?               @db.Uuid
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+  deletedAt      DateTime?
+
+  organization Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch       Branch?               @relation(fields: [branchId], references: [id])
+  serviceOrder ServiceOrder?         @relation(fields: [serviceOrderId], references: [id])
+  customer     Customer?             @relation(fields: [customerId], references: [id])
+  items        PurchaseRequestItem[]
+
+  @@unique([organizationId, number])
+  @@index([organizationId, status])
+}
+
+model PurchaseRequestItem {
+  id             String  @id @default(uuid(7)) @db.Uuid
+  organizationId String  @db.Uuid
+  requestId      String  @db.Uuid
+  variantId      String  @db.Uuid
+  quantity       Decimal @db.Decimal(14, 3)
+  note           String?
+
+  organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  request      PurchaseRequest     @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  variant      ProductVariant      @relation(fields: [variantId], references: [id])
+  orderItems   PurchaseOrderItem[]
+
+  @@index([requestId])
+}
+
+/// Заказ поставщику.
+model PurchaseOrder {
+  id             String              @id @default(uuid(7)) @db.Uuid
+  organizationId String              @db.Uuid
+  supplierId     String              @db.Uuid
+  warehouseId    String              @db.Uuid
+  number         String
+  status         PurchaseOrderStatus @default(DRAFT)
+  expectedAt     DateTime?
+  total          BigInt              @default(0)
+  paidAmount     BigInt              @default(0)
+  comment        String?
+  createdById    String?             @db.Uuid
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+  deletedAt      DateTime?
+
+  organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  supplier     Supplier            @relation(fields: [supplierId], references: [id])
+  warehouse    Warehouse           @relation(fields: [warehouseId], references: [id])
+  items        PurchaseOrderItem[]
+  receipts     StockDocument[]
+
+  @@unique([organizationId, number])
+  @@index([organizationId, supplierId])
+  @@index([organizationId, status])
+}
+
+model PurchaseOrderItem {
+  id             String  @id @default(uuid(7)) @db.Uuid
+  organizationId String  @db.Uuid
+  orderId        String  @db.Uuid
+  variantId      String  @db.Uuid
+  requestItemId  String? @db.Uuid
+  quantity       Decimal @db.Decimal(14, 3)
+  receivedQty    Decimal @default(0) @db.Decimal(14, 3)
+  unitCost       BigInt
+
+  organization Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  order        PurchaseOrder        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  variant      ProductVariant       @relation(fields: [variantId], references: [id])
+  requestItem  PurchaseRequestItem? @relation(fields: [requestItemId], references: [id])
+
+  @@index([orderId])
+}
+
+// ───────────────────────── Касса: смены и чеки ─────────────────────────
+
+model Shift {
+  id             String      @id @default(uuid(7)) @db.Uuid
+  organizationId String      @db.Uuid
+  registerId     String      @db.Uuid
+  number         Int // сквозной номер смены по кассе
+  status         ShiftStatus @default(OPEN)
+  openedById     String      @db.Uuid
+  closedById     String?     @db.Uuid
+  openedAt       DateTime    @default(now())
+  closedAt       DateTime?
+  openingCash    BigInt      @default(0)
+  expectedCash   BigInt? // расчётный остаток наличных при закрытии
+  actualCash     BigInt? // фактически пересчитано
+  totals         Json? // снимок Z-отчёта: суммы по типам оплат, возвраты, НДС, кол-во чеков
+
+  organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  register       CashRegister    @relation(fields: [registerId], references: [id])
+  openedBy       Membership      @relation("ShiftOpenedBy", fields: [openedById], references: [id])
+  closedBy       Membership?     @relation("ShiftClosedBy", fields: [closedById], references: [id])
+  sales          Sale[]
+  cashOperations CashOperation[]
+  fiscalReceipts FiscalReceipt[]
+
+  @@unique([registerId, number])
+  @@index([organizationId, openedAt])
+  @@index([registerId, status])
+}
+
+/// Внесение / изъятие наличных.
+model CashOperation {
+  id             String            @id @default(uuid(7)) @db.Uuid
+  organizationId String            @db.Uuid
+  shiftId        String            @db.Uuid
+  type           CashOperationType
+  amount         BigInt
+  reason         String?
+  createdById    String?           @db.Uuid
+  createdAt      DateTime          @default(now())
+
+  organization  Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  shift         Shift          @relation(fields: [shiftId], references: [id])
+  fiscalReceipt FiscalReceipt?
+
+  @@index([shiftId])
+  @@index([organizationId])
+}
+
+/// Чек продажи или возврата. id генерирует клиент — это ключ идемпотентности офлайн-синхронизации.
+model Sale {
+  id              String     @id @default(uuid(7)) @db.Uuid
+  organizationId  String     @db.Uuid
+  branchId        String     @db.Uuid
+  registerId      String     @db.Uuid
+  shiftId         String?    @db.Uuid // null у DRAFT/PARKED до пробития
+  warehouseId     String     @db.Uuid
+  type            SaleType   @default(SALE)
+  status          SaleStatus @default(DRAFT)
+  number          String? // присваивается при завершении
+  refundOfId      String?    @db.Uuid // исходный чек для возврата
+  customerId      String?    @db.Uuid
+  cashierId       String     @db.Uuid
+  serviceOrderId  String?    @db.Uuid
+  deviceId        String?    @db.Uuid
+  // Суммы (тиын). total = subtotal − discountTotal; НДС включён в цену.
+  subtotal        BigInt     @default(0)
+  discountTotal   BigInt     @default(0)
+  total           BigInt     @default(0)
+  vatTotal        BigInt     @default(0)
+  costTotal       BigInt     @default(0) // себестоимость → маржа
+  paidTotal       BigInt     @default(0)
+  changeAmount    BigInt     @default(0) // сдача
+  bonusSpent      BigInt     @default(0)
+  bonusEarned     BigInt     @default(0)
+  comment         String?
+  isOffline       Boolean    @default(false) // пробит без связи
+  clientCreatedAt DateTime? // время на устройстве
+  completedAt     DateTime?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+  deletedAt       DateTime?
+
+  organization  Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch        Branch             @relation(fields: [branchId], references: [id])
+  register      CashRegister       @relation(fields: [registerId], references: [id])
+  shift         Shift?             @relation(fields: [shiftId], references: [id])
+  warehouse     Warehouse          @relation(fields: [warehouseId], references: [id])
+  refundOf      Sale?              @relation("SaleRefunds", fields: [refundOfId], references: [id])
+  refunds       Sale[]             @relation("SaleRefunds")
+  customer      Customer?          @relation(fields: [customerId], references: [id])
+  cashier       Membership         @relation(fields: [cashierId], references: [id])
+  serviceOrder  ServiceOrder?      @relation(fields: [serviceOrderId], references: [id])
+  device        Device?            @relation(fields: [deviceId], references: [id])
+  items         SaleItem[]
+  payments      Payment[]
+  fiscalReceipt FiscalReceipt?
+  deliveries    ReceiptDelivery[]
+  bonuses       BonusTransaction[]
+  documents     Document[]
+
+  @@unique([organizationId, registerId, number])
+  @@index([organizationId, completedAt])
+  @@index([organizationId, branchId, completedAt])
+  @@index([organizationId, customerId])
+  @@index([organizationId, cashierId, completedAt])
+  @@index([shiftId])
+  @@index([organizationId, status])
+}
+
+/// Позиция чека. Название, цена и ставка НДС фиксируются на момент продажи.
+model SaleItem {
+  id             String  @id @default(uuid(7)) @db.Uuid
+  organizationId String  @db.Uuid
+  saleId         String  @db.Uuid
+  variantId      String  @db.Uuid
+  refundOfItemId String? @db.Uuid
+  position       Int     @default(0)
+  name           String
+  unitName       String
+  quantity       Decimal @db.Decimal(14, 3)
+  price          BigInt // цена за единицу до скидки
+  discountAmount BigInt  @default(0) // скидка на строку, включая долю скидки на чек
+  total          BigInt // round(price × quantity) − discountAmount
+  vatRateBp      Int     @default(0)
+  vatAmount      BigInt  @default(0) // НДС в том числе
+  costAmount     BigInt  @default(0) // себестоимость строки
+
+  organization Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  sale         Sale           @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  variant      ProductVariant @relation(fields: [variantId], references: [id])
+  refundOfItem SaleItem?      @relation("SaleItemRefunds", fields: [refundOfItemId], references: [id])
+  refundItems  SaleItem[]     @relation("SaleItemRefunds")
+
+  @@index([saleId])
+  @@index([organizationId, variantId])
+}
+
+/// Оплата чека или предоплата заказа. Смешанная оплата = несколько строк.
+model Payment {
+  id             String        @id @default(uuid(7)) @db.Uuid
+  organizationId String        @db.Uuid
+  saleId         String?       @db.Uuid
+  serviceOrderId String?       @db.Uuid
+  accountId      String        @db.Uuid // куда поступили деньги
+  method         PaymentMethod
+  status         PaymentStatus @default(PAID)
+  amount         BigInt
+  externalRef    String? // id транзакции эквайринга / Kaspi QR
+  createdAt      DateTime      @default(now())
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  sale         Sale?         @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  serviceOrder ServiceOrder? @relation(fields: [serviceOrderId], references: [id])
+  account      MoneyAccount  @relation(fields: [accountId], references: [id])
+
+  @@index([saleId])
+  @@index([serviceOrderId])
+  @@index([organizationId, createdAt])
+}
+
+/// Фискальный документ в ОФД (через адаптер). Один на чек / операцию с наличными / отчёт.
+model FiscalReceipt {
+  id              String            @id @default(uuid(7)) @db.Uuid
+  organizationId  String            @db.Uuid
+  registerId      String            @db.Uuid
+  shiftId         String?           @db.Uuid
+  saleId          String?           @unique @db.Uuid
+  cashOperationId String?           @unique @db.Uuid
+  kind            FiscalReceiptKind
+  provider        OfdProvider
+  status          FiscalStatus      @default(PENDING)
+  fiscalSign      String? // фискальный признак
+  receiptNumber   String? // номер чека в ОФД
+  qrUrl           String? // ссылка для проверки чека (кодируется в QR)
+  isOffline       Boolean           @default(false) // автономный режим
+  attempts        Int               @default(0)
+  requestPayload  Json?
+  responsePayload Json?
+  error           String?
+  sentAt          DateTime?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  organization  Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  register      CashRegister   @relation(fields: [registerId], references: [id])
+  shift         Shift?         @relation(fields: [shiftId], references: [id])
+  sale          Sale?          @relation(fields: [saleId], references: [id])
+  cashOperation CashOperation? @relation(fields: [cashOperationId], references: [id])
+
+  @@index([organizationId, status])
+  @@index([registerId, createdAt])
+}
+
+/// Отправка чека покупателю.
+model ReceiptDelivery {
+  id             String          @id @default(uuid(7)) @db.Uuid
+  organizationId String          @db.Uuid
+  saleId         String          @db.Uuid
+  channel        DeliveryChannel
+  recipient      String?
+  status         DeliveryStatus  @default(QUEUED)
+  error          String?
+  createdAt      DateTime        @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  sale         Sale         @relation(fields: [saleId], references: [id], onDelete: Cascade)
+
+  @@index([saleId])
+}
+
+// ───────────────────────────── Клиенты (CRM) ─────────────────────────────
+
+model Customer {
+  id               String       @id @default(uuid(7)) @db.Uuid
+  organizationId   String       @db.Uuid
+  type             CustomerType @default(PERSON)
+  fullName         String
+  phone            String?      @db.VarChar(16)
+  email            String?
+  bin              String?      @db.VarChar(12)
+  address          String?
+  birthday         DateTime?    @db.Date
+  cardNumber       String? // скидочная / бонусная карта
+  discountBp       Int          @default(0) // персональная скидка
+  bonusBalance     BigInt       @default(0)
+  totalSpent       BigInt       @default(0)
+  purchasesCount   Int          @default(0)
+  lastPurchaseAt   DateTime?
+  tags             String[]
+  marketingConsent Boolean      @default(false)
+  note             String?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+  deletedAt        DateTime?
+
+  organization     Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  sales            Sale[]
+  bonuses          BonusTransaction[]
+  serviceOrders    ServiceOrder[]
+  purchaseRequests PurchaseRequest[]
+  transactions     MoneyTransaction[]
+  messages         Message[]
+  calls            CallRecord[]
+  documents        Document[]
+
+  @@unique([organizationId, phone])
+  @@unique([organizationId, cardNumber])
+  @@index([organizationId, fullName])
+}
+
+model BonusTransaction {
+  id             String               @id @default(uuid(7)) @db.Uuid
+  organizationId String               @db.Uuid
+  customerId     String               @db.Uuid
+  saleId         String?              @db.Uuid
+  type           BonusTransactionType
+  amount         BigInt // со знаком
+  comment        String?
+  createdAt      DateTime             @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  customer     Customer     @relation(fields: [customerId], references: [id])
+  sale         Sale?        @relation(fields: [saleId], references: [id])
+
+  @@index([customerId, createdAt])
+  @@index([organizationId])
+}
+
+/// Сегмент — сохранённый фильтр по клиентам.
+model Segment {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  organizationId String    @db.Uuid
+  name           String
+  filter         Json // { minSpent, lastPurchaseBeforeDays, tags, birthdayInDays, … }
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  deletedAt      DateTime?
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  campaigns    Campaign[]
+
+  @@index([organizationId])
+}
+
+/// SMS-рассылка.
+model Campaign {
+  id             String         @id @default(uuid(7)) @db.Uuid
+  organizationId String         @db.Uuid
+  segmentId      String?        @db.Uuid
+  name           String
+  text           String
+  status         CampaignStatus @default(DRAFT)
+  scheduledAt    DateTime?
+  sentAt         DateTime?
+  recipientCount Int            @default(0)
+  createdById    String?        @db.Uuid
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  segment      Segment?     @relation(fields: [segmentId], references: [id])
+  messages     Message[]
+
+  @@index([organizationId, status])
+}
+
+/// Исходящее сообщение (SMS / WhatsApp / email) — рассылки, чеки, уведомления по заказам.
+model Message {
+  id             String          @id @default(uuid(7)) @db.Uuid
+  organizationId String          @db.Uuid
+  campaignId     String?         @db.Uuid
+  customerId     String?         @db.Uuid
+  channel        DeliveryChannel
+  recipient      String
+  text           String
+  status         DeliveryStatus  @default(QUEUED)
+  provider       String?
+  externalId     String?
+  cost           BigInt?
+  error          String?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  campaign     Campaign?    @relation(fields: [campaignId], references: [id])
+  customer     Customer?    @relation(fields: [customerId], references: [id])
+
+  @@index([organizationId, createdAt])
+  @@index([campaignId])
+  @@index([customerId])
+}
+
+/// Звонок из IP-телефонии (приходит вебхуком), привязывается к клиенту по номеру.
+model CallRecord {
+  id             String        @id @default(uuid(7)) @db.Uuid
+  organizationId String        @db.Uuid
+  customerId     String?       @db.Uuid
+  membershipId   String?       @db.Uuid
+  direction      CallDirection
+  fromNumber     String
+  toNumber       String
+  status         String // answered | missed | busy
+  durationSec    Int           @default(0)
+  recordingUrl   String?
+  externalId     String?
+  startedAt      DateTime
+  createdAt      DateTime      @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  customer     Customer?    @relation(fields: [customerId], references: [id])
+  membership   Membership?  @relation(fields: [membershipId], references: [id])
+
+  @@unique([organizationId, externalId])
+  @@index([organizationId, startedAt])
+  @@index([customerId])
+}
+
+// ─────────────────────────── Заказы и сервис ───────────────────────────
+
+model ServiceOrder {
+  id             String             @id @default(uuid(7)) @db.Uuid
+  organizationId String             @db.Uuid
+  branchId       String             @db.Uuid
+  warehouseId    String             @db.Uuid // откуда списываются запчасти
+  number         String
+  status         ServiceOrderStatus @default(NEW)
+  customerId     String             @db.Uuid
+  assigneeId     String?            @db.Uuid // исполнитель
+  itemName       String // что принято: «iPhone 13, чёрный»
+  serialNumber   String?
+  problem        String? // со слов клиента
+  diagnosis      String?
+  dueAt          DateTime?
+  estimatedTotal BigInt?
+  total          BigInt             @default(0)
+  prepaidAmount  BigInt             @default(0)
+  paidAmount     BigInt             @default(0)
+  costTotal      BigInt             @default(0)
+  completedAt    DateTime?
+  issuedAt       DateTime?
+  createdById    String?            @db.Uuid
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+  deletedAt      DateTime?
+
+  organization     Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch           Branch              @relation(fields: [branchId], references: [id])
+  warehouse        Warehouse           @relation(fields: [warehouseId], references: [id])
+  customer         Customer            @relation(fields: [customerId], references: [id])
+  assignee         Membership?         @relation("ServiceOrderAssignee", fields: [assigneeId], references: [id])
+  items            ServiceOrderItem[]
+  events           ServiceOrderEvent[]
+  payments         Payment[]
+  sales            Sale[]
+  purchaseRequests PurchaseRequest[]
+  documents        Document[]
+
+  @@unique([organizationId, number])
+  @@index([organizationId, status, dueAt])
+  @@index([organizationId, customerId])
+  @@index([organizationId, assigneeId])
+}
+
+/// Запчасть (со склада) или работа в заказе.
+model ServiceOrderItem {
+  id             String          @id @default(uuid(7)) @db.Uuid
+  organizationId String          @db.Uuid
+  orderId        String          @db.Uuid
+  kind           ServiceItemKind
+  variantId      String?         @db.Uuid
+  performerId    String?         @db.Uuid // кто выполнил работу — для зарплаты
+  name           String
+  quantity       Decimal         @db.Decimal(14, 3)
+  price          BigInt
+  total          BigInt
+  costAmount     BigInt          @default(0)
+
+  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  order        ServiceOrder    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  variant      ProductVariant? @relation(fields: [variantId], references: [id])
+  performer    Membership?     @relation(fields: [performerId], references: [id])
+
+  @@index([orderId])
+}
+
+/// История статусов и комментариев заказа.
+model ServiceOrderEvent {
+  id             String              @id @default(uuid(7)) @db.Uuid
+  organizationId String              @db.Uuid
+  orderId        String              @db.Uuid
+  fromStatus     ServiceOrderStatus?
+  toStatus       ServiceOrderStatus?
+  comment        String?
+  actorId        String?             @db.Uuid
+  createdAt      DateTime            @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  order        ServiceOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId, createdAt])
+}
+
+// ───────────────────────────── Зарплата ─────────────────────────────
+
+model PayrollRun {
+  id             String        @id @default(uuid(7)) @db.Uuid
+  organizationId String        @db.Uuid
+  periodStart    DateTime      @db.Date
+  periodEnd      DateTime      @db.Date
+  status         PayrollStatus @default(DRAFT)
+  total          BigInt        @default(0)
+  createdById    String?       @db.Uuid
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  items        PayrollItem[]
+
+  @@index([organizationId, periodStart])
+}
+
+/// Начисление сотруднику: оклад + % с продаж + % с заказов ± корректировки.
+model PayrollItem {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  organizationId String    @db.Uuid
+  runId          String    @db.Uuid
+  membershipId   String    @db.Uuid
+  baseAmount     BigInt    @default(0)
+  salesBase      BigInt    @default(0) // выручка сотрудника за период
+  salesBonus     BigInt    @default(0)
+  serviceBase    BigInt    @default(0)
+  serviceBonus   BigInt    @default(0)
+  adjustment     BigInt    @default(0) // премия (+) / удержание (−)
+  adjustmentNote String?
+  total          BigInt    @default(0)
+  paidAt         DateTime?
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  run          PayrollRun   @relation(fields: [runId], references: [id], onDelete: Cascade)
+  membership   Membership   @relation(fields: [membershipId], references: [id])
+
+  @@unique([runId, membershipId])
+  @@index([organizationId])
+}
+
+// ───────────────────────────── ЭДО ─────────────────────────────
+
+/// Счёт, накладная, акт, ЭСФ, СНТ. payload хранит структуру под ИС ЭСФ.
+model Document {
+  id              String         @id @default(uuid(7)) @db.Uuid
+  organizationId  String         @db.Uuid
+  type            DocumentType
+  status          DocumentStatus @default(DRAFT)
+  number          String
+  date            DateTime       @db.Date
+  customerId      String?        @db.Uuid
+  supplierId      String?        @db.Uuid
+  saleId          String?        @db.Uuid
+  serviceOrderId  String?        @db.Uuid
+  stockDocumentId String?        @db.Uuid
+  templateId      String?        @db.Uuid
+  subtotal        BigInt         @default(0) // без НДС
+  vatTotal        BigInt         @default(0)
+  total           BigInt         @default(0)
+  payload         Json? // тело ЭСФ / СНТ в структуре ИС ЭСФ КГД
+  externalId      String? // регистрационный номер в ИС ЭСФ
+  externalStatus  String?
+  error           String?
+  pdfUrl          String?
+  createdById     String?        @db.Uuid
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  deletedAt       DateTime?
+
+  organization  Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  customer      Customer?      @relation(fields: [customerId], references: [id])
+  supplier      Supplier?      @relation(fields: [supplierId], references: [id])
+  sale          Sale?          @relation(fields: [saleId], references: [id])
+  serviceOrder  ServiceOrder?  @relation(fields: [serviceOrderId], references: [id])
+  stockDocument StockDocument? @relation(fields: [stockDocumentId], references: [id])
+  template      PrintTemplate? @relation(fields: [templateId], references: [id])
+  items         DocumentItem[]
+
+  @@unique([organizationId, type, number])
+  @@index([organizationId, type, date])
+  @@index([organizationId, customerId])
+}
+
+model DocumentItem {
+  id             String  @id @default(uuid(7)) @db.Uuid
+  organizationId String  @db.Uuid
+  documentId     String  @db.Uuid
+  variantId      String? @db.Uuid
+  position       Int     @default(0)
+  name           String
+  unitName       String
+  quantity       Decimal @db.Decimal(14, 3)
+  price          BigInt
+  vatRateBp      Int     @default(0)
+  vatAmount      BigInt  @default(0)
+  total          BigInt
+  tnvedCode      String?
+
+  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  document     Document        @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  variant      ProductVariant? @relation(fields: [variantId], references: [id])
+
+  @@index([documentId])
+}
+
+/// Шаблон печатной формы из конструктора (блоки + переменные), рендерится в HTML → PDF.
+model PrintTemplate {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  organizationId String    @db.Uuid
+  kind           String // invoice | waybill | act | receipt | service_order | price_tag
+  name           String
+  content        Json // дерево блоков конструктора
+  pageSize       String    @default("A4")
+  isDefault      Boolean   @default(false)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  deletedAt      DateTime?
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  documents    Document[]
+
+  @@index([organizationId, kind])
+}
+
+// ─────────────────────── Интеграции, API, служебное ───────────────────────
+
+/// Подключение внешнего сервиса через адаптер. Секреты в config зашифрованы.
+model Integration {
+  id             String          @id @default(uuid(7)) @db.Uuid
+  organizationId String          @db.Uuid
+  kind           IntegrationKind
+  provider       String // "mock" | "mobizon" | "binotel" | "kaspi" | …
+  config         Json
+  isActive       Boolean         @default(true)
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, kind, provider])
+}
+
+/// Ключ публичного API. Хранится только хэш; префикс — для отображения.
+model ApiKey {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  organizationId String    @db.Uuid
+  name           String
+  keyPrefix      String
+  keyHash        String    @unique
+  scopes         String[]
+  lastUsedAt     DateTime?
+  revokedAt      DateTime?
+  createdById    String?   @db.Uuid
+  createdAt      DateTime  @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+}
+
+model WebhookEndpoint {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @db.Uuid
+  url            String
+  secret         String // для подписи HMAC-SHA256
+  events         String[] // "sale.completed", "stock.low", "order.status_changed"
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  deliveries   WebhookDelivery[]
+
+  @@index([organizationId])
+}
+
+model WebhookDelivery {
+  id             String                @id @default(uuid(7)) @db.Uuid
+  organizationId String                @db.Uuid
+  endpointId     String                @db.Uuid
+  event          String
+  payload        Json
+  status         WebhookDeliveryStatus @default(PENDING)
+  attempts       Int                   @default(0)
+  responseCode   Int?
+  nextAttemptAt  DateTime?
+  createdAt      DateTime              @default(now())
+
+  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  endpoint     WebhookEndpoint @relation(fields: [endpointId], references: [id], onDelete: Cascade)
+
+  @@index([endpointId, createdAt])
+  @@index([status, nextAttemptAt])
+}
+
+/// Уведомление в интерфейсе (низкий остаток, просроченный заказ, ошибка ОФД).
+model Notification {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  organizationId String    @db.Uuid
+  membershipId   String?   @db.Uuid // null — всем, у кого есть право
+  type           String // "stock.low" | "order.overdue" | "fiscal.failed" | …
+  title          String
+  body           String?
+  data           Json?
+  readAt         DateTime?
+  createdAt      DateTime  @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  membership   Membership?  @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, membershipId, readAt])
+}
+
+/// Счётчики номеров документов. Инкремент через SELECT … FOR UPDATE.
+model NumberSequence {
+  organizationId String @db.Uuid
+  key            String // "sale:<registerId>" | "stock_document:RECEIPT" | "service_order" | …
+  value          Int    @default(0)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@id([organizationId, key])
+}
+
+/// Идемпотентность изменяющих запросов (заголовок Idempotency-Key) — основа офлайн-синхронизации.
+model IdempotencyKey {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @db.Uuid
+  key            String
+  requestHash    String
+  statusCode     Int
+  response       Json?
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, key])
+  @@index([createdAt])
+}
