@@ -39,7 +39,7 @@ function ProductCard({ p, demo }: { p: Product; demo: boolean }) {
     ? [
         { name: t("demoHall"), qty: Math.ceil(p.stock * 0.6) },
         { name: t("demoBack"), qty: Math.floor(p.stock * 0.4) },
-        { name: "Сейфуллина, 410", qty: Math.round(p.min * 0.8) },
+        { name: t("demoDorm"), qty: Math.round(p.min * 0.8) },
       ]
     : [{ name: t("mainWarehouse"), qty: p.stock }];
   return (

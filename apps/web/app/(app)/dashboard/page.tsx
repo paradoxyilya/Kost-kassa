@@ -407,8 +407,9 @@ function DemoDashboard() {
           <>
             <Select defaultValue="all" aria-label={t("branch")} className="w-44">
               <option value="all">{t("allNetwork")}</option>
-              <option>Абая, 52</option>
-              <option>Сейфуллина, 410</option>
+              {BRANCH_SALES.map((b) => (
+                <option key={b.name}>{b.name}</option>
+              ))}
             </Select>
             <Segmented
               value={period}
