@@ -25,7 +25,10 @@ export function Scanner({ open, onClose, onScan }: { open: boolean; onClose: () 
     }
   }, [open]);
   return (
-    <Modal visible={open} onRequestClose={onClose} animationType="slide" presentationStyle="fullScreen">
+    // statusBarTranslucent + navigationBarTranslucent: на Android (edge-to-edge) окно без них
+    // меняет отступы системных панелей, и после закрытия сканера касания на кассе «съезжали»
+    // (нажатие по товару попадало в кнопку смены).
+    <Modal visible={open} onRequestClose={onClose} animationType="slide" statusBarTranslucent navigationBarTranslucent>
       {!permission?.granted ? (
         <Screen title={m("scan.title")} right={<Btn title={m("scan.done")} kind="ghost" onPress={onClose} />}>
           <Empty
