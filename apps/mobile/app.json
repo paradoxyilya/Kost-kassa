@@ -2,7 +2,11 @@
   "expo": {
     "name": "Kassa",
     "slug": "kassa",
-    "platforms": ["ios", "android", "web"],
+    "platforms": [
+      "ios",
+      "android",
+      "web"
+    ],
     "scheme": "kassa",
     "version": "1.0.0",
     "orientation": "default",
@@ -26,7 +30,12 @@
         "backgroundColor": "#1f5e4b",
         "foregroundImage": "./assets/icon.png"
       },
-      "blockedPermissions": ["android.permission.RECORD_AUDIO"]
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO"
+      ],
+      "permissions": [
+        "android.permission.CAMERA"
+      ]
     },
     "plugins": [
       "expo-router",
@@ -58,6 +67,17 @@
           }
         }
       ]
-    ]
+    ],
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "ca503314-8f80-4c0e-87fa-8463ecc2455a"
+      }
+    },
+    "owner": "zxcursed1"
   }
 }
