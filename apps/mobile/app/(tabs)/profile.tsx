@@ -1,12 +1,13 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { Linking, View } from "react-native";
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import Constants from "expo-constants";
 import { LOCALES } from "@kassa/i18n";
 import { useSession } from "../../src/session";
 import { useMsg } from "../../src/messages";
 import { usePrefs } from "../../src/prefs";
-import { Btn, Card, ErrorText, List, Row, Screen, Txt, useColors } from "../../src/ui";
+import { useResource } from "../../src/hooks";
+import { Badge, Btn, Card, ErrorText, List, Row, Screen, Txt, useColors } from "../../src/ui";
 
 /** Две буквы для аватара: «Айгерим Сапарова» → «АС», почта → первая буква. */
 function initials(name: string) {
@@ -24,6 +25,14 @@ export default function Profile() {
     c = useColors();
   const { prefs } = usePrefs();
   const [error, setError] = useState<unknown>(null);
+  // Есть ли ответ поддержки, который пользователь ещё не прочитал.
+  const help = useResource<{ support: { unread: number } | null }>("/assistant/status");
+  useFocusEffect(
+    useCallback(() => {
+      void help.reload();
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []),
+  );
   const u = s.me?.user;
   const name = u?.fullName || u?.email || "";
   const role = s.me?.membership?.isOwner ? null : s.me?.membership?.position || s.me?.membership?.role?.name;
@@ -64,6 +73,17 @@ export default function Profile() {
           onPress={() => router.push("/settings/security")}
         />
         <Row icon="options-outline" title={m("set.app")} subtitle={`${lang} · ${themeLabel}`} onPress={() => router.push("/settings/app")} />
+      </List>
+
+      <List>
+        <Row
+          icon={help.data?.support ? "headset-outline" : "chatbubbles-outline"}
+          iconTone="accent"
+          title={help.data?.support ? m("as.supportTitle") : m("as.title")}
+          subtitle={help.data?.support?.unread ? m("as.newReply") : m("as.rowHint")}
+          right={help.data?.support?.unread ? <Badge text={String(help.data.support.unread)} tone="bad" /> : undefined}
+          onPress={() => router.push("/assistant")}
+        />
       </List>
 
       <List>

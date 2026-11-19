@@ -49,6 +49,7 @@ function Routes() {
             <Stack.Screen name="settings/branches" />
             <Stack.Screen name="settings/staff" />
             <Stack.Screen name="settings/roles" />
+            <Stack.Screen name="assistant" />
           </Stack.Protected>
         </Stack.Protected>
       </Stack>

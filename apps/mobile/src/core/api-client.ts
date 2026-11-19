@@ -48,9 +48,10 @@ export class ApiClient {
     method: string,
     body?: unknown,
     token = this.access,
+    timeoutMs = 20000,
   ): Promise<Response> {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 20000);
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
       return await this.transport(`${this.server}/api${path}`, {
         method,
@@ -133,6 +134,24 @@ export class ApiClient {
     path: string,
     options: { method?: string; body?: unknown; public?: boolean } = {},
   ): Promise<T> {
+    return this.parse<T>(await this.exchange(path, options));
+  }
+  /**
+   * Ответ как текст — для потока Server-Sent Events (ИИ-помощник). В React Native fetch
+   * не отдаёт поток по кусочкам, поэтому ответ читается целиком, когда сервер его закончит.
+   */
+  async requestText(
+    path: string,
+    options: { method?: string; body?: unknown; timeoutMs?: number } = {},
+  ): Promise<string> {
+    const response = await this.exchange(path, options);
+    if (!response.ok) return this.parse<never>(response);
+    return response.text();
+  }
+  private async exchange(
+    path: string,
+    options: { method?: string; body?: unknown; public?: boolean; timeoutMs?: number },
+  ): Promise<Response> {
     const token = this.access,
       generation = this.generation;
     const method =
@@ -142,6 +161,7 @@ export class ApiClient {
       method,
       options.body,
       options.public ? null : token,
+      options.timeoutMs,
     );
     if (
       response.status === 401 &&
@@ -154,7 +174,7 @@ export class ApiClient {
         (this.access !== token && this.access !== null) ||
         (await this.refresh()); // network error propagates as ApiError(0, "network")
       if (ok && generation === this.generation)
-        response = await this.send(path, method, options.body);
+        response = await this.send(path, method, options.body, this.access, options.timeoutMs);
       else
         throw new ApiError(
           401,
@@ -162,7 +182,7 @@ export class ApiClient {
           "Войдите снова. Обновление сессии не удалось.",
         );
     }
-    return this.parse<T>(response);
+    return response;
   }
   async clear() {
     this.generation++;
