@@ -3,6 +3,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { SessionProvider, useSession } from "../src/session";
 import { PrefsProvider } from "../src/prefs";
+import { OutboxProvider } from "../src/outbox";
 import { useMsg } from "../src/messages";
 import { Btn, Busy, Empty, Screen, useColors, useIsDark } from "../src/ui";
 
@@ -61,7 +62,9 @@ export default function Root() {
     <SafeAreaProvider>
       <PrefsProvider>
         <SessionProvider>
-          <Routes />
+          <OutboxProvider>
+            <Routes />
+          </OutboxProvider>
         </SessionProvider>
       </PrefsProvider>
     </SafeAreaProvider>

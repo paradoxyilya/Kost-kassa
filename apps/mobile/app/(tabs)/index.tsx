@@ -3,11 +3,13 @@
  * внизу — «Оплатить N ₸». Оплата — в нижнем листе: позиции, покупатель, скидка, способ
  * оплаты плитками и цифровая клавиатура для наличных со сдачей.
  */
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Pressable, View, useWindowDimensions } from "react-native";
 import * as Crypto from "expo-crypto";
 import { createSaleSchema, maxBonusSpend, type CreateSaleInput } from "@kassa/shared";
 import { ApiError } from "../../src/core/api-client";
+import { isTransient } from "../../src/core/outbox";
+import { useOutbox } from "../../src/outbox";
 import { useSession } from "../../src/session";
 import { useMsg } from "../../src/messages";
 import { useDraft, useResource } from "../../src/hooks";
@@ -67,8 +69,21 @@ export default function Pos() {
   const can = s.can("pos.sale.create");
   const draft = useDraft<CartDraft>("cart", empty);
   const d = draft.value;
-  const products = useResource<Product[]>("/products", can),
-    registers = useResource<Register[]>("/pos/registers", can);
+  // Каталог и кассы запоминаются на телефоне: без интернета касса открывается и продаёт.
+  const products = useResource<Product[]>("/products", can, { cache: true }),
+    registers = useResource<Register[]>("/pos/registers", can, { cache: true });
+  const outbox = useOutbox();
+  const [offlineSale, setOfflineSale] = useState<{ total: number; change: number } | null>(null);
+  const [queueSheet, setQueueSheet] = useState(false);
+  const queued = outbox.items.filter((x) => !x.failed);
+  const rejected = outbox.items.filter((x) => x.failed);
+  const offline = products.offline || registers.offline;
+
+  // Отложенные чеки дошли до сервера — обновляем остатки и номер смены.
+  useEffect(() => {
+    if (outbox.lastSentAt) void Promise.all([registers.reload(), products.reload()]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [outbox.lastSentAt]);
   const [search, setSearch] = useState(""),
     [category, setCategory] = useState(ALL),
     [scanner, setScanner] = useState(false),
@@ -84,6 +99,7 @@ export default function Pos() {
     [error, setError] = useState<unknown>(null),
     [busy, setBusy] = useState(false);
   const lock = useRef(false);
+  const draftBody = useRef<CreateSaleInput | null>(null);
   const settings = useResource<{ bonusMaxSpendBp: number }>("/customers/bonus-settings", can && s.can("crm.customer.view"));
 
   const reg = registers.data?.find((r) => r.id === d.registerId) ?? registers.data?.[0];
@@ -129,6 +145,7 @@ export default function Pos() {
         // Сначала сохраняем чек с его id: если ответ не придёт, повтор не создаст второй чек.
         await draft.save({ ...d, registerId: reg.id, pending: body });
       }
+      draftBody.current = body;
       const result = await s.client.request<Sale>("/pos/sales", { body });
       setSale(result);
       setCheckout(false);
@@ -137,10 +154,23 @@ export default function Pos() {
       setMethod("CASH");
       void Promise.all([registers.reload(), products.reload()]);
     } catch (e) {
-      setError(e);
-      // Сервер точно отказал — чек не создан, можно править корзину.
-      if (e instanceof ApiError && [400, 403, 404, 409, 422].includes(e.status)) await draft.save({ ...d, pending: null });
+      const body = draftBody.current;
+      if (body && isTransient(e)) {
+        // Нет связи (или сервер недоступен): чек уходит в очередь на телефоне и отправится сам,
+        // когда появится интернет. id тот же — даже если сервер уже принял чек, второго не будет.
+        await outbox.add(body, body.payments.reduce((sum, p) => sum + p.amount, 0));
+        setOfflineSale({ total: body.payments.reduce((sum, p) => sum + p.amount, 0), change: body.cashReceived ? Math.max(0, body.cashReceived - body.payments[0]!.amount) : 0 });
+        setCheckout(false);
+        await draft.save({ ...empty, registerId: body.registerId });
+        setReceived("");
+        setMethod("CASH");
+      } else {
+        setError(e);
+        // Сервер точно отказал — чек не создан, можно править корзину.
+        if (e instanceof ApiError && [400, 403, 404, 409, 422].includes(e.status)) await draft.save({ ...d, pending: null });
+      }
     } finally {
+      draftBody.current = null;
       lock.current = false;
       setBusy(false);
     }
@@ -178,6 +208,62 @@ export default function Pos() {
         <ReceiptPaper sale={sale} />
       </Screen>
     );
+
+  if (offlineSale)
+    return (
+      <Screen footer={<Btn title={s.t("pos.newReceipt")} big icon="add" onPress={() => setOfflineSale(null)} />}>
+        <View style={{ alignItems: "center", gap: 8, paddingTop: 24 }}>
+          <View style={{ width: 88, height: 88, borderRadius: 44, backgroundColor: c.warnSoft, alignItems: "center", justifyContent: "center" }}>
+            <Ionicons name="cloud-offline-outline" size={46} color={c.warn} />
+          </View>
+          <Txt size={20} weight="700" center>
+            {m("pos.offlineTitle")}
+          </Txt>
+          <Amount value={money(offlineSale.total)} size={46} />
+          {offlineSale.change > 0 && <Badge tone="accent" text={m("pos.changeIs", { x: money(offlineSale.change) })} />}
+        </View>
+        <Notice tone="warn" icon="information-circle">
+          {m("pos.offlineText")}
+        </Notice>
+      </Screen>
+    );
+
+  const queueBanner =
+    outbox.items.length > 0 ? (
+      <Pressable accessibilityRole="button" onPress={() => setQueueSheet(true)}>
+        <Notice tone={rejected.length ? "bad" : "warn"} icon={rejected.length ? "alert-circle-outline" : "cloud-upload-outline"}>
+          {rejected.length ? m("pos.queueRejected", { n: rejected.length }) : m("pos.queue", { n: queued.length, x: money(queued.reduce((sum, x) => sum + x.total, 0)) })}
+        </Notice>
+      </Pressable>
+    ) : offline ? (
+      <Notice tone="warn" icon="cloud-offline-outline">
+        {m("pos.offlineCatalog")}
+      </Notice>
+    ) : null;
+  const queueList = (
+    <Sheet
+      open={queueSheet}
+      onClose={() => setQueueSheet(false)}
+      title={m("pos.queueTitle")}
+      footer={queued.length ? <Btn title={m("pos.queueSend")} icon="cloud-upload-outline" busy={outbox.syncing} onPress={() => void outbox.sync()} /> : undefined}
+    >
+      <Txt muted size={14}>
+        {m("pos.queueHint")}
+      </Txt>
+      <List>
+        {outbox.items.map((x) => (
+          <Row
+            key={x.id}
+            icon={x.failed ? "alert-circle-outline" : "time-outline"}
+            iconTone={x.failed ? "bad" : "warn"}
+            title={money(x.total)}
+            subtitle={`${new Date(x.createdAt).toLocaleString(s.locale === "en" ? "en-GB" : "ru-RU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} · ${x.failed ? (x.error ?? m("pos.queueFailed")) : m("pos.queueWaiting")}`}
+            right={x.failed ? <IconBtn icon="trash-outline" label={m("pos.queueDelete")} size={40} onPress={() => void outbox.remove(x.id)} /> : undefined}
+          />
+        ))}
+      </List>
+    </Sheet>
+  );
 
   const regLabel = reg ? `${reg.name}` : m("pos.chooseRegister");
   const shiftLabel = reg?.shift ? s.t("pos.shiftNo", { n: reg.shift.number }) : s.t("pos.shiftClosed");
@@ -274,6 +360,8 @@ export default function Pos() {
       }
     >
       <View style={{ paddingHorizontal: 16, gap: 10, paddingBottom: 8 }}>
+        {queueBanner}
+        {queueList}
         <Field
           inCard={false}
           icon="search"
@@ -293,7 +381,7 @@ export default function Pos() {
           right={<IconBtn icon="scan" label={m("pos.scan")} tone="accent" size={40} onPress={() => setScanner(true)} />}
         />
         {categories.length > 1 && <Chips scroll value={category} onChange={setCategory} items={[{ value: ALL, label: s.t("pos.all") }, ...categories.map((x) => ({ value: x, label: x }))]} />}
-        <ErrorText error={error || draft.error || products.error || registers.error} />
+        <ErrorText error={error || draft.error || (offline ? null : products.error || registers.error)} />
       </View>
       <FlatList
         key={columns}
