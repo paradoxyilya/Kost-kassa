@@ -12,3 +12,5 @@ coverage
 tsconfig.tsbuildinfo
 next-env.d.ts
 .expo-check
+
+*.apk
