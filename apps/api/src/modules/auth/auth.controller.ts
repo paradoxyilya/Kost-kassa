@@ -1,16 +1,20 @@
-import { Body, Controller, Get, HttpCode, Post, Req, Res } from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, Patch, Post, Req, Res } from "@nestjs/common";
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
 import { Throttle } from "@nestjs/throttler";
 import type { Request, Response } from "express";
 import { env } from "../../config/env";
 import { Auth, AuthContext, Public } from "../../common/auth-context";
-import { PasswordLoginDto, RefreshDto, RequestCodeDto, SetPasswordDto, SwitchOrganizationDto, TotpCodeDto, TwoFactorLoginDto, VerifyCodeDto } from "../../common/dto";
+import { PrismaService } from "../../infra/prisma.service";
+import { ForgotPasswordDto, LocaleDto, PasswordLoginDto, RefreshDto, ResetPasswordDto, RegisterConfirmDto, RegisterDto, RequestCodeDto, SetPasswordDto, SwitchOrganizationDto, TotpCodeDto, TwoFactorLoginDto, UpdateProfileDto, VerifyCodeDto } from "../../common/dto";
 import { unauthorized } from "../../common/errors";
+import { CaptchaService } from "../../infra/captcha.service";
 import { AuthService, LoginResult } from "./auth.service";
 import type { RequestMeta } from "./tokens.service";
 
 const COOKIE = "kassa_rt";
 const strict = { default: { limit: 10, ttl: 60_000 } };
+// Всё, что отправляет письма, — ещё строже: 5 в минуту с одного IP.
+const mailing = { default: { limit: 5, ttl: 60_000 } };
 
 const meta = (req: Request): RequestMeta => ({ ip: req.ip, userAgent: req.headers["user-agent"] });
 
@@ -33,15 +37,44 @@ function withCookie(res: Response, result: LoginResult): LoginResult {
 @ApiTags("Авторизация")
 @Controller("auth")
 export class AuthController {
-  constructor(private readonly auth: AuthService) {}
+  constructor(
+    private readonly auth: AuthService,
+    private readonly captcha: CaptchaService,
+    private readonly prisma: PrismaService,
+  ) {}
+
+  @Public()
+  @Get("captcha")
+  @ApiOperation({ summary: "Ключ сайта reCAPTCHA для формы (публичный, не секрет)" })
+  captchaConfig() {
+    return { provider: "recaptcha", version: this.captcha.version, siteKey: this.captcha.siteKey, testMode: this.captcha.isTestKey };
+  }
+
+  @Public()
+  @Throttle(mailing)
+  @Post("request-code")
+  @HttpCode(200)
+  @ApiOperation({ summary: "Отправить код входа на почту. Нужен captchaToken" })
+  requestCode(@Body() dto: RequestCodeDto, @Req() req: Request) {
+    return this.auth.requestCode(dto.email, dto.locale, dto.captchaToken, meta(req));
+  }
+
+  @Public()
+  @Throttle(mailing)
+  @Post("register")
+  @HttpCode(200)
+  @ApiOperation({ summary: "Регистрация компании: данные владельца, пароль, реквизиты, капча. Отправляет код подтверждения" })
+  register(@Body() dto: RegisterDto, @Req() req: Request) {
+    return this.auth.register(dto, meta(req));
+  }
 
   @Public()
   @Throttle(strict)
-  @Post("request-code")
+  @Post("register/confirm")
   @HttpCode(200)
-  @ApiOperation({ summary: "Отправить код входа на почту (регистрация и вход — один сценарий)" })
-  requestCode(@Body() dto: RequestCodeDto) {
-    return this.auth.requestCode(dto.email, dto.locale);
+  @ApiOperation({ summary: "Подтвердить почту кодом: создаёт пользователя и компанию и входит" })
+  async registerConfirm(@Body() dto: RegisterConfirmDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    return withCookie(res, await this.auth.registerConfirm(dto.email, dto.code, meta(req)));
   }
 
   @Public()
@@ -50,7 +83,25 @@ export class AuthController {
   @HttpCode(200)
   @ApiOperation({ summary: "Проверить код и войти" })
   async verifyCode(@Body() dto: VerifyCodeDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    return withCookie(res, await this.auth.verifyCode(dto.email, dto.code, meta(req)));
+    return withCookie(res, await this.auth.verifyCode(dto.email, dto.code, meta(req), dto.createAccount ?? false));
+  }
+
+  @Public()
+  @Throttle(mailing)
+  @Post("password/forgot")
+  @HttpCode(200)
+  @ApiOperation({ summary: "Забыли пароль: отправить код на почту. Нужен captchaToken" })
+  forgotPassword(@Body() dto: ForgotPasswordDto, @Req() req: Request) {
+    return this.auth.forgotPassword(dto.email, dto.locale, dto.captchaToken, meta(req));
+  }
+
+  @Public()
+  @Throttle(strict)
+  @Post("password/reset")
+  @HttpCode(200)
+  @ApiOperation({ summary: "Задать новый пароль по коду из письма; закрывает все прежние сессии и входит" })
+  async resetPassword(@Body() dto: ResetPasswordDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    return withCookie(res, await this.auth.resetPassword(dto.email, dto.code, dto.password, meta(req)));
   }
 
   @Public()
@@ -99,6 +150,14 @@ export class AuthController {
   }
 
   @ApiBearerAuth()
+  @Patch("me/locale")
+  @ApiOperation({ summary: "Язык интерфейса пользователя: kk, ru или en. По нему же — язык писем и чеков на почту" })
+  async setLocale(@Auth() auth: AuthContext, @Body() dto: LocaleDto) {
+    await this.prisma.user.update({ where: { id: auth.userId }, data: { locale: dto.locale } });
+    return { locale: dto.locale };
+  }
+
+  @ApiBearerAuth()
   @Post("switch-organization")
   @HttpCode(200)
   switchOrganization(@Auth() auth: AuthContext, @Body() dto: SwitchOrganizationDto) {
@@ -108,8 +167,24 @@ export class AuthController {
   @ApiBearerAuth()
   @Post("set-password")
   @HttpCode(200)
+  @ApiOperation({ summary: "Задать пароль; если он уже есть — нужен текущий. Остальные сессии закрываются" })
   setPassword(@Auth() auth: AuthContext, @Body() dto: SetPasswordDto) {
-    return this.auth.setPassword(auth, dto.password);
+    return this.auth.setPassword(auth, dto.password, dto.currentPassword);
+  }
+
+  @ApiBearerAuth()
+  @Patch("me")
+  @ApiOperation({ summary: "Изменить имя и телефон в профиле" })
+  updateProfile(@Auth() auth: AuthContext, @Body() dto: UpdateProfileDto) {
+    return this.auth.updateProfile(auth, dto);
+  }
+
+  @ApiBearerAuth()
+  @Post("logout-others")
+  @HttpCode(200)
+  @ApiOperation({ summary: "Выйти на всех устройствах, кроме текущего" })
+  logoutOthers(@Auth() auth: AuthContext) {
+    return this.auth.logoutOthers(auth);
   }
 
   @ApiBearerAuth()

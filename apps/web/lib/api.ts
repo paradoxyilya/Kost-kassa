@@ -45,9 +45,21 @@ async function parse<T>(res: Response): Promise<T> {
   return data as T;
 }
 
-/** Обновляет сессию по cookie. Параллельные вызовы склеиваются в один запрос. */
+/**
+ * Refresh-токен одноразовый, а cookie с ним общая для всех вкладок. Если две вкладки обновят сессию
+ * одновременно, вторая предъявит уже использованный токен — сервер примет это за кражу и завершит сессию
+ * везде. Поэтому обновление идёт под общей для вкладок блокировкой (Web Locks): вторая вкладка ждёт и
+ * отправляет уже новую cookie.
+ */
+async function refreshRequest(): Promise<Response> {
+  const locks = typeof navigator !== "undefined" ? navigator.locks : undefined;
+  if (!locks) return send("/auth/refresh", "POST", {});
+  return await locks.request("kassa:auth-refresh", () => send("/auth/refresh", "POST", {}));
+}
+
+/** Обновляет сессию по cookie. Параллельные вызовы склеиваются в один запрос, вкладки — по очереди. */
 export function refreshSession(): Promise<boolean> {
-  refreshing ??= send("/auth/refresh", "POST", {})
+  refreshing ??= refreshRequest()
     .then(async (res) => {
       if (!res.ok) return false;
       accessToken = ((await res.json()) as { accessToken: string }).accessToken;
@@ -70,12 +82,60 @@ export async function api<T = unknown>(path: string, opts: { method?: string; bo
   return parse<T>(res);
 }
 
+/**
+ * POST с ответом Server-Sent Events (ИИ-помощник). Каждое событие `event: X / data: JSON` передаётся в onEvent.
+ * Ошибки до начала потока (лимит, валидация) приходят обычным JSON и бросаются как ApiError.
+ */
+export async function apiStream(path: string, body: unknown, onEvent: (event: string, data: any) => void, signal?: AbortSignal): Promise<void> {
+  const post = () =>
+    fetch(API_URL + path, {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json", Accept: "text/event-stream", ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}) },
+      body: JSON.stringify(body),
+      signal,
+    });
+  let res: Response;
+  try {
+    res = await post();
+    if (res.status === 401 && accessToken && (await refreshSession())) res = await post();
+  } catch (e) {
+    if (signal?.aborted) return;
+    throw new ApiError(0, "network", "Нет связи с сервером. Проверьте интернет и попробуйте ещё раз.");
+  }
+  if (!res.ok || !res.headers.get("content-type")?.includes("text/event-stream") || !res.body) {
+    await parse(res);
+    return;
+  }
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let cut: number;
+      while ((cut = buffer.indexOf("\n\n")) >= 0) {
+        const block = buffer.slice(0, cut);
+        buffer = buffer.slice(cut + 2);
+        const event = /^event: (.+)$/m.exec(block)?.[1];
+        const data = /^data: (.+)$/m.exec(block)?.[1];
+        if (event && data) onEvent(event, JSON.parse(data));
+      }
+    }
+  } catch (e) {
+    if (!signal?.aborted) throw new ApiError(0, "network", "Связь прервалась. Попробуйте ещё раз.");
+  }
+}
+
 // ── Типы ответов ──
 
 export interface Me {
-  user: { id: string; email: string; fullName: string; locale: string; twoFactorEnabled: boolean; hasPassword: boolean };
+  user: { id: string; email: string; fullName: string; locale: string; twoFactorEnabled: boolean; hasPassword: boolean; platformRole: "SUPERADMIN" | null };
   organizations: { id: string; name: string; role: string; isOwner: boolean }[];
-  organization: { id: string; name: string } | null;
+  organization: { id: string; name: string; status: "ACTIVE" | "PENDING" | "BLOCKED"; statusReason: string | null } | null;
+  announcement: string | null;
   membership: { id: string; isOwner: boolean; position: string | null; role: { id: string; name: string }; permissions: string[] } | null;
   subscription: { plan: string; planName: string; status: string; trialDaysLeft: number | null; features: string[] } | null;
   needsOnboarding: boolean;

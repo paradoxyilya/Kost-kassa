@@ -1,7 +1,25 @@
 import { createZodDto } from "nestjs-zod";
 import * as s from "@kassa/shared";
+export class ReceiptEmailDto extends createZodDto(s.receiptEmailSchema) {}
+export class MoneyAccountDto extends createZodDto(s.moneyAccountSchema) {}
+export class MoneyCategoryDto extends createZodDto(s.moneyCategorySchema) {}
+export class MoneyOperationDto extends createZodDto(s.moneyOperationSchema) {}
+export class MoneyListDto extends createZodDto(s.moneyListSchema) {}
+export class WarehouseDto extends createZodDto(s.warehouseSchema) {}
+export class CashRegisterDto extends createZodDto(s.cashRegisterSchema) {}
+export class StockTransferDto extends createZodDto(s.stockTransferSchema) {}
+export class SalesReportDto extends createZodDto(s.salesReportSchema) {}
+export class ServiceOrderDto extends createZodDto(s.serviceOrderSchema) {}
+export class OrderStatusDto extends createZodDto(s.orderStatusSchema) {}
+export class OrderPrepayDto extends createZodDto(s.orderPrepaySchema) {}
+export class OrderIssueDto extends createZodDto(s.orderIssueSchema) {}
+export class PayrollDto extends createZodDto(s.payrollSchema) {}
+export class SalaryDto extends createZodDto(s.salarySchema) {}
+export class DocumentDto extends createZodDto(s.documentSchema) {}
+export class PlanRequestDto extends createZodDto(s.planRequestSchema) {}
 
 // DTO строятся из общих Zod-схем: одна и та же проверка в форме и на сервере, из неё же — OpenAPI.
+export class LocaleDto extends createZodDto(s.setLocaleSchema) {}
 export class RequestCodeDto extends createZodDto(s.requestCodeSchema) {}
 export class VerifyCodeDto extends createZodDto(s.verifyCodeSchema) {}
 export class TwoFactorLoginDto extends createZodDto(s.twoFactorLoginSchema) {}
@@ -10,9 +28,59 @@ export class RefreshDto extends createZodDto(s.refreshSchema) {}
 export class SwitchOrganizationDto extends createZodDto(s.switchOrganizationSchema) {}
 export class PasswordLoginDto extends createZodDto(s.passwordLoginSchema) {}
 export class SetPasswordDto extends createZodDto(s.setPasswordSchema) {}
+export class UpdateProfileDto extends createZodDto(s.updateProfileSchema) {}
 export class CreateOrganizationDto extends createZodDto(s.createOrganizationSchema) {}
 export class UpdateOrganizationDto extends createZodDto(s.updateOrganizationSchema) {}
 export class BranchDto extends createZodDto(s.branchSchema) {}
 export class RoleDto extends createZodDto(s.roleSchema) {}
 export class InviteStaffDto extends createZodDto(s.inviteStaffSchema) {}
+export class RegisterDto extends createZodDto(s.registerSchema) {}
+export class RegisterConfirmDto extends createZodDto(s.registerConfirmSchema) {}
+// Админ-панель платформы
+export class AdminOrgListDto extends createZodDto(s.adminOrgListSchema) {}
+export class AdminOrgStatusDto extends createZodDto(s.adminOrgStatusSchema) {}
+export class AdminOrgPlanDto extends createZodDto(s.adminOrgPlanSchema) {}
+export class AdminUserListDto extends createZodDto(s.adminUserListSchema) {}
+export class AdminUserBlockDto extends createZodDto(s.adminUserBlockSchema) {}
+export class AdminUserPlatformRoleDto extends createZodDto(s.adminUserPlatformRoleSchema) {}
+export class AdminMembershipRoleDto extends createZodDto(s.adminMembershipRoleSchema) {}
+export class AdminLogListDto extends createZodDto(s.adminLogListSchema) {}
+export class SystemSettingsDto extends createZodDto(s.systemSettingsSchema) {}
+export class OkedDto extends createZodDto(s.okedSchema) {}
+export class AssistantChatDto extends createZodDto(s.assistantChatSchema) {}
+export class AdminAssistantListDto extends createZodDto(s.adminAssistantListSchema) {}
+export class SupportRequestDto extends createZodDto(s.supportRequestSchema) {}
+export class SupportMessageDto extends createZodDto(s.supportMessageSchema) {}
+export class AdminSupportListDto extends createZodDto(s.adminSupportListSchema) {}
+export class ForgotPasswordDto extends createZodDto(s.forgotPasswordSchema) {}
+export class ResetPasswordDto extends createZodDto(s.resetPasswordSchema) {}
+export class CreateProductDto extends createZodDto(s.createProductSchema) {}
+export class UpdateProductDto extends createZodDto(s.updateProductSchema) {}
+export class SampleProductsDto extends createZodDto(s.sampleProductsSchema) {}
 export class UpdateStaffDto extends createZodDto(s.updateStaffSchema) {}
+// Касса и отчёты
+export class OpenShiftDto extends createZodDto(s.openShiftSchema) {}
+export class CloseShiftDto extends createZodDto(s.closeShiftSchema) {}
+export class CashOperationDto extends createZodDto(s.cashOperationSchema) {}
+export class CreateSaleDto extends createZodDto(s.createSaleSchema) {}
+export class SalesListDto extends createZodDto(s.salesListSchema) {}
+export class RefundDto extends createZodDto(s.refundSchema) {}
+// Клиенты
+export class CustomerDto extends createZodDto(s.customerSchema) {}
+export class UpdateCustomerDto extends createZodDto(s.updateCustomerSchema) {}
+export class CustomerListDto extends createZodDto(s.customerListSchema) {}
+export class BonusAdjustDto extends createZodDto(s.bonusAdjustSchema) {}
+export class BonusSettingsDto extends createZodDto(s.bonusSettingsSchema) {}
+// Закупки
+export class SupplierDto extends createZodDto(s.supplierSchema) {}
+export class UpdateSupplierDto extends createZodDto(s.updateSupplierSchema) {}
+export class PurchaseOrderDto extends createZodDto(s.purchaseOrderSchema) {}
+export class PurchaseReceiveDto extends createZodDto(s.purchaseReceiveSchema) {}
+export class SupplierPaymentDto extends createZodDto(s.supplierPaymentSchema) {}
+export class PurchaseListDto extends createZodDto(s.purchaseListSchema) {}
+// Склад
+export class StockReceiptDto extends createZodDto(s.stockReceiptSchema) {}
+export class StockWriteOffDto extends createZodDto(s.stockWriteOffSchema) {}
+export class StockInventoryDto extends createZodDto(s.stockInventorySchema) {}
+export class StockDocListDto extends createZodDto(s.stockDocListSchema) {}
+export class DashboardDto extends createZodDto(s.dashboardSchema) {}

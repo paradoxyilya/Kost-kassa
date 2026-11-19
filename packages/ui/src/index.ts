@@ -1,4 +1,5 @@
 export * from "./cn";
+export * from "./locale";
 export * from "./money";
 export * from "./button";
 export * from "./field";

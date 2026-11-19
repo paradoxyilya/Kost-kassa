@@ -1,0 +1,50 @@
+"use client";
+import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { serviceOrderSchema } from "@kassa/shared";
+import { Button, EmptyState, Field, Input, Select, Modal, Table, Th, Tr, Td, formatMoney, useToast } from "@kassa/ui";
+import { PageHeader } from "@/components/app-shell";
+import { ReceiptActions } from "@/components/receipt-actions";
+import { api } from "@/lib/api";
+import { useSession } from "@/lib/session";
+import { useDemo } from "@/lib/demo";
+import { parseTenge, useMethodLabel } from "@/lib/pos";
+import { useAccMsg } from "@/lib/messages/accounting";
+type Order = { id: string; number: string; status: string; itemName: string; problem: string | null; total: number; prepaidAmount: number; customer: { fullName: string }; items: { id: string; name: string; quantity: number; total: number }[]; events: { id: string; toStatus: string; createdAt: string }[]; sales: { id: string }[] };
+const STATUSES = ["NEW", "IN_PROGRESS", "WAITING_PARTS", "READY", "ISSUED", "CANCELLED"] as const;
+export default function OrdersPage() {
+  const { can } = useSession(); const { demo } = useDemo(); const qc = useQueryClient(); const toast = useToast(); const enabled = !demo && can("orders.view");
+  const { t, dateLocale } = useAccMsg(); const method_ = useMethodLabel();
+  const status = (s: string) => ((STATUSES as readonly string[]).includes(s) ? t(`ord.${s as (typeof STATUSES)[number]}`) : s);
+  const [selected, setSelected] = useState(""); const [creating, setCreating] = useState(false); const [busy, setBusy] = useState(false);
+  const [customerId, setCustomer] = useState(""); const [warehouseId, setWarehouse] = useState(""); const [assigneeId, setAssignee] = useState(""); const [itemName, setName] = useState(""); const [problem, setProblem] = useState(""); const [rows, setRows] = useState([{ variantId: "", quantity: "1" }]);
+  const [registerId, setRegister] = useState(""); const [method, setMethod] = useState("CARD"); const [accountId, setAccount] = useState(""); const [amount, setAmount] = useState(""); const [paymentId, setPaymentId] = useState<string | null>(null); const [saleId, setSaleId] = useState<string | null>(null);
+  const list = useQuery({ queryKey: ["orders"], queryFn: () => api<Order[]>("/orders"), enabled });
+  const detail = useQuery({ queryKey: ["orders", selected], queryFn: () => api<Order>(`/orders/${selected}`), enabled: enabled && !!selected }); const order = detail.data;
+  const customers = useQuery({ queryKey: ["orders", "customers"], queryFn: () => api<{ items: { id: string; fullName: string }[] }>("/customers?limit=100"), enabled: enabled && creating && can("crm.customer.view") });
+  const products = useQuery({ queryKey: ["products"], queryFn: () => api<{ id: string; name: string }[]>("/products"), enabled: enabled && creating });
+  const warehouses = useQuery({ queryKey: ["stock", "warehouses"], queryFn: () => api<{ id: string; name: string }[]>("/stock/warehouses"), enabled: enabled && creating });
+  const staff = useQuery({ queryKey: ["orders", "staff"], queryFn: () => api<{ id: string; user: { fullName: string } }[]>("/staff"), enabled: enabled && creating && can("staff.view") });
+  const accounts = useQuery({ queryKey: ["money", "accounts"], queryFn: () => api<{ id: string; name: string; type: string }[]>("/money/accounts"), enabled: enabled && !!selected && can("money.view") });
+  const registers = useQuery({ queryKey: ["pos", "registers"], queryFn: () => api<{ id: string; name: string }[]>("/pos/registers"), enabled: enabled && !!selected && can("pos.sale.create") });
+  const run = async (fn: () => Promise<unknown>) => { setBusy(true); try { await fn(); await qc.invalidateQueries({ queryKey: ["orders"] }); await qc.invalidateQueries({ queryKey: ["money"] }); await qc.invalidateQueries({ queryKey: ["products"] }); await qc.invalidateQueries({ queryKey: ["pos"] }); } catch(e) { toast({ tone: "bad", title: e instanceof Error ? e.message : t("error") }); } finally { setBusy(false); } };
+  const create = () => run(async () => { const p = serviceOrderSchema.safeParse({ customerId, warehouseId, assigneeId: assigneeId || undefined, itemName, problem, items: rows.map(r => ({ variantId: r.variantId, quantity: Number(r.quantity.replace(",", ".")) })) }); if (!p.success) throw new Error(p.error.issues[0]!.message); const o = await api<Order>("/orders", { body: p.data }); setCreating(false); setSelected(o.id); setPaymentId(null); setSaleId(null); });
+  if (!enabled) return <><PageHeader title={t("ord.title")} /><EmptyState title={demo ? t("demo") : t("noAccess")}>{t("ord.noRight")}</EmptyState></>;
+  return <div className="space-y-5"><PageHeader title={t("ord.title")} sub={t("ord.sub")} actions={can("orders.manage") ? <Button onClick={() => setCreating(true)}>{t("ord.accept")}</Button> : undefined} />
+    {list.error && <p role="alert">{list.error.message}</p>}{list.data?.length === 0 && <EmptyState title={t("ord.empty")}>{t("ord.emptyText")}</EmptyState>}
+    {!!list.data?.length && <Table><thead><Tr><Th>{t("ord.number")}</Th><Th>{t("ord.customerItem")}</Th><Th>{t("status")}</Th><Th>{t("sum")}</Th></Tr></thead><tbody>{list.data?.map(o => <Tr key={o.id}><Td><Button onClick={() => { setSelected(o.id); setPaymentId(null); setSaleId(null); }}>{o.number}</Button></Td><Td>{o.customer.fullName}<br />{o.itemName}</Td><Td>{status(o.status)}</Td><Td>{formatMoney(o.total)}</Td></Tr>)}</tbody></Table>}
+    <Modal open={creating} onClose={() => !busy && setCreating(false)} title={t("ord.accept")}><div className="space-y-3">
+      <Field label={t("customer")}><Select value={customerId} onChange={e => setCustomer(e.target.value)}><option value="">{t("pickCustomer")}</option>{customers.data?.items.map(c => <option key={c.id} value={c.id}>{c.fullName}</option>)}</Select></Field>
+      <Field label={t("ord.warehouse")}><Select value={warehouseId} onChange={e => setWarehouse(e.target.value)}><option value="">{t("ord.pickWarehouse")}</option>{warehouses.data?.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</Select></Field>
+      <Field label={t("ord.assignee")}><Select value={assigneeId} onChange={e => setAssignee(e.target.value)}><option value="">{t("ord.unassigned")}</option>{staff.data?.map(w => <option key={w.id} value={w.id}>{w.user.fullName}</option>)}</Select></Field>
+      <Field label={t("ord.item")}><Input value={itemName} onChange={e => setName(e.target.value)} /></Field><Field label={t("ord.problem")}><Input value={problem} onChange={e => setProblem(e.target.value)} /></Field>
+      {rows.map((r,i) => <div key={i} className="flex gap-2"><Field label={t("ord.line")}><Select value={r.variantId} onChange={e => setRows(rs => rs.map((x,j) => j===i ? {...x,variantId:e.target.value}:x))}><option value="">{t("ord.pickLine")}</option>{products.data?.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</Select></Field><Field label={t("quantity")}><Input value={r.quantity} onChange={e => setRows(rs => rs.map((x,j) => j===i ? {...x,quantity:e.target.value}:x))} /></Field><Button onClick={() => setRows(rs=>rs.filter((_,j)=>j!==i))}>{t("remove")}</Button></div>)}
+      <Button onClick={() => setRows(rs=>[...rs,{variantId:"",quantity:"1"}])}>{t("ord.addLine")}</Button> <Button disabled={busy} onClick={create}>{t("ord.create")}</Button>
+    </div></Modal>
+    <Modal open={!!selected} onClose={() => !busy && setSelected("")} title={order ? t("ord.orderNo", { n: order.number }) : t("ord.order")}><div className="space-y-3">{detail.error && <p role="alert">{detail.error.message}</p>}{order && <><p>{order.customer.fullName} · {order.itemName}</p><p>{order.problem}</p><p>{status(order.status)} · {formatMoney(order.total)} · {t("ord.prepaid", { x: formatMoney(order.prepaidAmount) })}</p>{order.items.map(i=><p key={i.id}>{i.name} × {Number(i.quantity)} — {formatMoney(i.total)}</p>)}
+      {can("orders.manage") && !["ISSUED","CANCELLED"].includes(order.status) && <><Field label={t("status")}><Select disabled={busy} value={order.status} onChange={e=>run(()=>api(`/orders/${order.id}/status`,{method:"PATCH",body:{status:e.target.value}}))}>{STATUSES.filter(v=>v!=="ISSUED").map(v=><option key={v} value={v}>{status(v)}</option>)}</Select></Field>
+      {can("money.manage") && <><p className="text-sm text-ink-3">{t("ord.prepayNote")}</p><Field label={t("ord.bankAccount")}><Select value={accountId} onChange={e=>setAccount(e.target.value)}><option value="">{t("money.pickAccount")}</option>{accounts.data?.filter(a=>a.type==="BANK").map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</Select></Field><Field label={t("ord.prepayAmount")}><Input value={amount} onChange={e=>setAmount(e.target.value)} /></Field><Button disabled={busy} onClick={()=>run(async()=>{const id=paymentId??crypto.randomUUID();setPaymentId(id);await api(`/orders/${order.id}/prepay`,{body:{id,accountId,amount:parseTenge(amount)}});setPaymentId(null);setAmount("");})}>{t("ord.prepay")}</Button></>}
+      {order.status==="READY" && can("pos.sale.create") && <><Field label={t("ord.register")}><Select value={registerId} onChange={e=>setRegister(e.target.value)}><option value="">{t("ord.pickRegister")}</option>{registers.data?.map(r=><option key={r.id} value={r.id}>{r.name}</option>)}</Select></Field><Field label={t("ord.surcharge")}><Select value={method} onChange={e=>setMethod(e.target.value)}><option value="CARD">{method_("CARD")}</option><option value="CASH">{method_("CASH")}</option><option value="KASPI_QR">{method_("KASPI_QR")}</option></Select></Field><Button disabled={busy} onClick={()=>run(()=>{const id=saleId??crypto.randomUUID();setSaleId(id);return api(`/orders/${order.id}/issue`,{body:{id,registerId,method}});})}>{t("ord.issue")}</Button></>}
+      </>}{order.sales.map(s=><ReceiptActions key={s.id} saleId={s.id}/>)}<h3>{t("ord.history")}</h3>{order.events.map(e=><p key={e.id}>{new Date(e.createdAt).toLocaleString(dateLocale)} — {status(e.toStatus)}</p>)}</>}</div></Modal>
+  </div>;
+}

@@ -16,7 +16,7 @@ export function AuthFrame({ children }: { children: React.ReactNode }) {
         <main className="flex flex-1 items-center justify-center py-10">
           <div className="w-full max-w-[380px]">{children}</div>
         </main>
-        <footer className="py-6 text-sm text-ink-3">Вход по коду из письма. Пароль придумывать не нужно.</footer>
+        <footer className="py-6 text-sm text-ink-3">Вход по коду из письма или по паролю.</footer>
       </div>
       <aside className="hidden flex-col justify-between border-l border-line bg-surface p-12 lg:flex xl:p-16">
         <p className="code text-base text-ink-3">Kassa · 2026</p>

@@ -72,8 +72,81 @@ const OTP_TEXT: Record<Locale, { subject: (c: string) => string; title: string; 
   },
 };
 
-export function otpMail(code: string, locale: Locale, ttlMin: number): Mail {
-  const t = OTP_TEXT[locale];
+const REGISTER_TEXT: Record<Locale, (typeof OTP_TEXT)["ru"]> = {
+  ru: {
+    subject: (c) => `${c} — код подтверждения регистрации в Kassa`,
+    title: "Подтвердите почту",
+    lead: "Чтобы закончить регистрацию компании, введите этот код:",
+    ttl: (m) => `Код действует ${m} минут и подходит только один раз.`,
+    ignore: "Если вы не регистрировались в Kassa, просто удалите письмо — без кода аккаунт не создастся.",
+    footer: "Никому не сообщайте код. Сотрудники Kassa никогда его не спрашивают.",
+  },
+  kk: {
+    subject: (c) => `${c} — Kassa жүйесінде тіркелуді растау коды`,
+    title: "Поштаны растаңыз",
+    lead: "Компанияны тіркеуді аяқтау үшін осы кодты енгізіңіз:",
+    ttl: (m) => `Код ${m} минут жарамды және тек бір рет қолданылады.`,
+    ignore: "Егер сіз Kassa жүйесінде тіркелмеген болсаңыз, хатты жойыңыз — кодсыз аккаунт ашылмайды.",
+    footer: "Кодты ешкімге айтпаңыз. Kassa қызметкерлері оны ешқашан сұрамайды.",
+  },
+  en: {
+    subject: (c) => `${c} is your Kassa registration code`,
+    title: "Confirm your email",
+    lead: "Enter this code to finish registering your company:",
+    ttl: (m) => `The code is valid for ${m} minutes and works only once.`,
+    ignore: "If you didn't sign up for Kassa, just delete this email — no account is created without the code.",
+    footer: "Never share this code. Kassa staff will never ask for it.",
+  },
+};
+
+/** Письмо на уже зарегистрированный адрес при попытке регистрации — ответ формы одинаков, адрес не раскрывается. */
+export function accountExistsMail(loginUrl: string, locale: Locale): Mail {
+  const t = {
+    ru: { subject: "Вы уже зарегистрированы в Kassa", title: "Аккаунт уже есть", lead: "Кто-то (возможно, вы) пытался зарегистрироваться в Kassa с этой почтой. Аккаунт на неё уже создан — просто войдите.", button: "Войти в Kassa", ignore: "Если это были не вы, ничего делать не нужно: без доступа к почте в аккаунт не попасть." },
+    kk: { subject: "Сіз Kassa жүйесінде тіркелгенсіз", title: "Аккаунт бар", lead: "Біреу (мүмкін, сіз) осы поштамен Kassa жүйесінде тіркелуге тырысты. Аккаунт бұрыннан бар — жай ғана кіріңіз.", button: "Kassa жүйесіне кіру", ignore: "Егер бұл сіз болмасаңыз, ештеңе істеудің қажеті жоқ." },
+    en: { subject: "You already have a Kassa account", title: "Account already exists", lead: "Someone (maybe you) tried to sign up for Kassa with this email. An account already exists — just sign in.", button: "Sign in to Kassa", ignore: "If this wasn't you, no action is needed: nobody can get in without access to your email." },
+  }[locale];
+  const body = `
+      <h1 style="margin:0 0 8px;font:600 22px/28px ${FONT};color:#1a1a18;letter-spacing:-0.01em;">${t.title}</h1>
+      <p style="margin:0 0 24px;font:400 15px/22px ${FONT};color:#55534d;">${t.lead}</p>
+      <table role="presentation" cellpadding="0" cellspacing="0"><tr>
+        <td style="background:#1f5e4b;border-radius:8px;">
+          <a href="${esc(loginUrl)}" style="display:inline-block;padding:14px 24px;font:500 16px/20px ${FONT};color:#ffffff;text-decoration:none;">${t.button}</a>
+        </td>
+      </tr></table>
+      <p style="margin:24px 0 0;padding-top:16px;border-top:1px solid #e4e1da;font:400 13px/19px ${FONT};color:#8b887f;">${t.ignore}</p>`;
+  return { subject: t.subject, text: `${t.title}\n\n${t.lead}\n\n${t.button}: ${loginUrl}\n\n${t.ignore}`, html: layout({ preheader: t.lead, body, footer: "" }) };
+}
+
+const RESET_TEXT: Record<Locale, (typeof OTP_TEXT)["ru"]> = {
+  ru: {
+    subject: (c) => `${c} — код для смены пароля в Kassa`,
+    title: "Смена пароля",
+    lead: "Чтобы задать новый пароль, введите этот код на странице восстановления:",
+    ttl: (m) => `Код действует ${m} минут и подходит только один раз.`,
+    ignore: "Если вы не просили сменить пароль, просто удалите письмо — старый пароль продолжит работать.",
+    footer: "Никому не сообщайте код. Сотрудники Kassa никогда его не спрашивают.",
+  },
+  kk: {
+    subject: (c) => `${c} — Kassa жүйесінде құпиясөзді ауыстыру коды`,
+    title: "Құпиясөзді ауыстыру",
+    lead: "Жаңа құпиясөз орнату үшін осы кодты енгізіңіз:",
+    ttl: (m) => `Код ${m} минут жарамды және тек бір рет қолданылады.`,
+    ignore: "Егер сіз құпиясөзді ауыстыруды сұрамасаңыз, хатты жойыңыз — ескі құпиясөз жұмыс істей береді.",
+    footer: "Кодты ешкімге айтпаңыз. Kassa қызметкерлері оны ешқашан сұрамайды.",
+  },
+  en: {
+    subject: (c) => `${c} is your Kassa password reset code`,
+    title: "Reset your password",
+    lead: "Enter this code on the password reset page to set a new password:",
+    ttl: (m) => `The code is valid for ${m} minutes and works only once.`,
+    ignore: "If you didn't ask to reset your password, just delete this email — your current password keeps working.",
+    footer: "Never share this code. Kassa staff will never ask for it.",
+  },
+};
+
+export function otpMail(code: string, locale: Locale, ttlMin: number, purpose: "login" | "register" | "reset" = "login"): Mail {
+  const t = (purpose === "register" ? REGISTER_TEXT : purpose === "reset" ? RESET_TEXT : OTP_TEXT)[locale];
   const spaced = `${code.slice(0, 3)}&nbsp;${code.slice(3)}`;
   const body = `
       <h1 style="margin:0 0 8px;font:600 22px/28px ${FONT};color:#1a1a18;letter-spacing:-0.01em;">${t.title}</h1>

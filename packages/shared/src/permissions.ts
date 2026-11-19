@@ -133,4 +133,9 @@ export const SYSTEM_ROLES: { key: string; name: string; permissions: PermissionC
     name: "Мастер",
     permissions: ["orders.view", "orders.manage", "catalog.product.view", "stock.balance.view", "crm.customer.view"],
   },
+  {
+    key: "accountant",
+    name: "Бухгалтер",
+    permissions: ["money.view", "money.manage", "edo.view", "edo.manage", "reports.sales.view", "reports.finance.view", "reports.export", "catalog.product.view", "stock.balance.view", "stock.cost.view", "purchasing.view", "pos.sale.view_all", "staff.view", "staff.payroll.manage"],
+  },
 ];

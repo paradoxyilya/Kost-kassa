@@ -2,6 +2,7 @@
 // Все суммы — целые тиыны.
 
 export interface Product {
+  ntin?: string | null;
   id: string;
   name: string;
   sku: string;

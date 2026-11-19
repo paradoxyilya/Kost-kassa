@@ -30,7 +30,7 @@ export default function WelcomePage() {
     try {
       const res = await api<{ accessToken: string; me: Me }>("/organizations", { body: values });
       session.accept(res.accessToken, res.me);
-      router.replace("/dashboard");
+      router.replace("/start");
     } catch (e) {
       toast({ tone: "bad", title: "Не получилось создать компанию", description: e instanceof ApiError ? e.message : undefined });
     }

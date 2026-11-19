@@ -87,6 +87,16 @@ export class TokensService {
     if (session) await this.prisma.session.updateMany({ where: { familyId: session.familyId, revokedAt: null }, data: { revokedAt: new Date() } });
   }
 
+  /** Закрыть все сессии пользователя, кроме цепочки текущей. Возвращает, сколько закрыто. */
+  async revokeOthers(userId: string, sessionId: string): Promise<number> {
+    const current = await this.prisma.session.findUnique({ where: { id: sessionId }, select: { familyId: true } });
+    const { count } = await this.prisma.session.updateMany({
+      where: { userId, revokedAt: null, ...(current ? { familyId: { not: current.familyId } } : {}) },
+      data: { revokedAt: new Date() },
+    });
+    return count;
+  }
+
   async revokeAll(userId: string): Promise<void> {
     await this.prisma.session.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date() } });
   }

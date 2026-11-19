@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 import { AlertTriangle, Check, Info, X } from "lucide-react";
 import { cn } from "./cn";
+import { uiText } from "./locale";
 
 type ToastTone = "ok" | "warn" | "bad" | "info";
 
@@ -64,7 +65,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               <p className="text-base font-medium text-ink">{t.title}</p>
               {t.description && <p className="mt-0.5 text-sm text-ink-2">{t.description}</p>}
             </div>
-            <button aria-label="Скрыть" onClick={() => dismiss(t.id)} className="flex size-7 items-center justify-center rounded-sm text-ink-3 transition-colors duration-150 hover:bg-sunken hover:text-ink">
+            <button aria-label={uiText("hide")} onClick={() => dismiss(t.id)} className="flex size-7 items-center justify-center rounded-sm text-ink-3 transition-colors duration-150 hover:bg-sunken hover:text-ink">
               <X size={14} />
             </button>
           </div>

@@ -3,6 +3,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { cn } from "./cn";
+import { uiText } from "./locale";
 import { IconButton } from "./button";
 
 export interface ModalProps {
@@ -67,7 +68,7 @@ export function Modal({ open, onClose, title, description, children, footer, siz
             <h2 className="text-md font-semibold text-ink">{title}</h2>
             {description && <p className="mt-0.5 text-sm text-ink-2">{description}</p>}
           </div>
-          <IconButton label="Закрыть" size="sm" onClick={onClose} className="-mt-1 -mr-2">
+          <IconButton label={uiText("close")} size="sm" onClick={onClose} className="-mt-1 -mr-2">
             <X size={18} />
           </IconButton>
         </header>

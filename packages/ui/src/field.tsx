@@ -1,6 +1,7 @@
 import type { InputHTMLAttributes, ReactNode, Ref, SelectHTMLAttributes } from "react";
 import { ChevronDown, Search } from "lucide-react";
 import { cn } from "./cn";
+import { uiText } from "./locale";
 
 const control =
   "h-10 w-full rounded-md border border-line-strong bg-surface px-3 text-base text-ink placeholder:text-ink-3 " +
@@ -22,7 +23,7 @@ export function Field({ label, hint, error, optional, children, className }: Fie
     <label className={cn("flex flex-col gap-1.5", className)}>
       <span className="flex items-baseline justify-between text-sm font-medium text-ink">
         {label}
-        {optional && <span className="font-normal text-ink-3">необязательно</span>}
+        {optional && <span className="font-normal text-ink-3">{uiText("optional")}</span>}
       </span>
       {children}
       {error ? <span className="text-sm text-bad">{error}</span> : hint ? <span className="text-sm text-ink-3">{hint}</span> : null}

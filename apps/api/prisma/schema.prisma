@@ -33,6 +33,24 @@ enum LegalForm {
   OTHER
 }
 
+/// Роль на уровне всей платформы (не путать с ролями внутри компании).
+enum PlatformRole {
+  SUPERADMIN
+}
+
+enum OrganizationStatus {
+  ACTIVE
+  PENDING // на модерации: работает, но ждёт проверки администратором платформы
+  BLOCKED // заблокирована: сотрудники не получают доступ к данным компании
+}
+
+enum TaxRegime {
+  GENERAL // общеустановленный
+  SIMPLIFIED // СНР на основе упрощённой декларации
+  SELF_EMPLOYED // СНР для самозанятых
+  FARM // СНР для КХ/ФХ
+}
+
 enum CostingMethod {
   AVERAGE
   FIFO
@@ -54,6 +72,7 @@ enum OtpPurpose {
   REGISTER
   TWO_FACTOR
   CONTACT_CHANGE
+  PASSWORD_RESET
 }
 
 enum SubscriptionStatus {
@@ -298,26 +317,34 @@ enum WebhookDeliveryStatus {
 // ─────────────────── Организации, пользователи, доступ ───────────────────
 
 model Organization {
-  id             String        @id @default(uuid(7)) @db.Uuid
-  name           String
-  legalName      String?
-  legalForm      LegalForm     @default(IP)
-  bin            String?       @db.VarChar(12) // БИН / ИИН
-  address        String?
-  phone          String?
-  email          String?
-  logoUrl        String?
-  isVatPayer     Boolean       @default(false)
-  vatRateBp      Int           @default(1600) // настраиваемая ставка НДС
-  vatCertificate String? // серия/номер свидетельства по НДС
-  currency       String        @default("KZT") @db.Char(3)
-  defaultLocale  Locale        @default(ru)
-  timezone       String        @default("Asia/Almaty")
-  costingMethod  CostingMethod @default(AVERAGE)
-  bonusEarnBp    Int           @default(0) // % начисления бонусов с покупки
-  createdAt      DateTime      @default(now())
-  updatedAt      DateTime      @updatedAt
-  deletedAt      DateTime?
+  id              String             @id @default(uuid(7)) @db.Uuid
+  name            String
+  legalName       String?
+  legalForm       LegalForm          @default(IP)
+  bin             String?            @db.VarChar(12) // БИН / ИИН
+  address         String?
+  phone           String?
+  email           String?
+  logoUrl         String?
+  isVatPayer      Boolean            @default(false)
+  vatRateBp       Int                @default(1600) // настраиваемая ставка НДС
+  vatCertificate  String? // серия/номер свидетельства по НДС (устаревшее, см. vatSeries/vatNumber)
+  vatSeries       String?            @db.VarChar(5) // серия свидетельства по НДС
+  vatNumber       String?            @db.VarChar(7) // номер свидетельства по НДС
+  taxRegime       TaxRegime?
+  okedCode        String? // вид экономической деятельности: код ОКЭД или название
+  currency        String             @default("KZT") @db.Char(3)
+  defaultLocale   Locale             @default(ru)
+  timezone        String             @default("Asia/Almaty")
+  costingMethod   CostingMethod      @default(AVERAGE)
+  bonusEarnBp     Int                @default(0) // % начисления бонусов с покупки
+  bonusMaxSpendBp Int                @default(5000) // какую долю чека можно оплатить бонусами
+  status          OrganizationStatus @default(ACTIVE)
+  statusReason    String? // причина блокировки / комментарий модерации
+  statusChangedAt DateTime?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+  deletedAt       DateTime?
 
   subscription         Subscription?
   memberships          Membership[]
@@ -379,21 +406,73 @@ model Organization {
 
 /// Глобальная учётная запись человека. Один пользователь может состоять в нескольких организациях.
 model User {
-  id            String    @id @default(uuid(7)) @db.Uuid
-  email         String    @unique // основной логин: вход по коду из письма
-  phone         String?   @unique @db.VarChar(16) // E.164: +7XXXXXXXXXX
-  fullName      String
-  passwordHash  String? // argon2id; вход по OTP возможен без пароля
-  locale        Locale    @default(ru)
-  totpSecret    String? // зашифрован (AES-GCM), 2FA для владельца
-  totpEnabledAt DateTime?
-  lastLoginAt   DateTime?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
-  deletedAt     DateTime?
+  id              String        @id @default(uuid(7)) @db.Uuid
+  email           String        @unique // основной логин: вход по коду из письма
+  phone           String?       @unique @db.VarChar(16) // E.164: +7XXXXXXXXXX
+  fullName        String
+  passwordHash    String? // argon2id; вход по OTP возможен без пароля
+  emailVerifiedAt DateTime? // почта подтверждена кодом из письма
+  platformRole    PlatformRole? // SUPERADMIN — доступ к админ-панели платформы
+  blockedAt       DateTime? // заблокирован администратором платформы: вход и все запросы запрещены
+  blockReason     String?
+  locale          Locale        @default(ru)
+  totpSecret      String? // зашифрован (AES-GCM), 2FA для владельца
+  totpEnabledAt   DateTime?
+  lastLoginAt     DateTime?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  deletedAt       DateTime?
 
-  memberships Membership[]
-  sessions    Session[]
+  memberships            Membership[]
+  sessions               Session[]
+  adminLogs              AdminAuditLog[]
+  assistantConversations AssistantConversation[]
+}
+
+// ─────────────────────── Администрирование платформы ───────────────────────
+
+/**
+ * Журнал действий администраторов платформы. Только добавление.
+ */
+model AdminAuditLog {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  adminId    String   @db.Uuid
+  action     String // "organization.block", "user.role.change", "settings.update"
+  targetType String // "Organization" | "User" | "Membership" | "Setting" | "Oked"
+  targetId   String?
+  orgRef     String?  @db.Uuid // компания, к которой относится действие (без связи — журнал переживает удаление)
+  changes    Json?
+  reason     String?
+  ip         String?
+  userAgent  String?
+  createdAt  DateTime @default(now())
+
+  admin User @relation(fields: [adminId], references: [id])
+
+  @@index([createdAt])
+  @@index([targetType, targetId])
+  @@index([orgRef, createdAt])
+}
+
+/**
+ * Глобальные настройки платформы: ключ → JSON. Схема значений — в @kassa/shared (systemSettingsSchema).
+ */
+model SystemSetting {
+  key         String   @id
+  value       Json
+  updatedById String?  @db.Uuid
+  updatedAt   DateTime @updatedAt
+}
+
+/**
+ * Справочник ОКЭД (общий классификатор видов экономической деятельности РК).
+ */
+model OkedCode {
+  code     String  @id @db.VarChar(6) // 47111
+  name     String
+  isActive Boolean @default(true)
+
+  @@index([name])
 }
 
 model OtpCode {
@@ -403,6 +482,7 @@ model OtpCode {
   purpose     OtpPurpose
   codeHash    String
   attempts    Int        @default(0)
+  payload     String? // данные регистрации до подтверждения почты, зашифрованы AES-GCM
   expiresAt   DateTime
   consumedAt  DateTime?
   createdAt   DateTime   @default(now())
@@ -771,6 +851,7 @@ model Product {
   vatMode        VatMode     @default(DEFAULT)
   vatRateBp      Int? // только для vatMode = CUSTOM
   tnvedCode      String? // ТН ВЭД для ЭСФ/СНТ
+  ntin           String?     @db.VarChar(13) // код товара в Национальном каталоге (НКТ)
   isActive       Boolean     @default(true)
   createdAt      DateTime    @default(now())
   updatedAt      DateTime    @updatedAt
@@ -1778,5 +1859,69 @@ model IdempotencyKey {
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
   @@unique([organizationId, key])
+  @@index([createdAt])
+}
+
+// ───────────────────────────── ИИ-помощник ─────────────────────────────
+
+enum AssistantRole {
+  USER
+  ASSISTANT
+  OPERATOR // живой сотрудник поддержки Kassa
+}
+
+/// Чат с оператором поддержки внутри диалога: ждёт оператора → оператор отвечает → закрыт.
+enum SupportStatus {
+  WAITING
+  OPEN
+  CLOSED
+}
+
+/// Диалог пользователя с ИИ-помощником. orgRef — компания, в которой пользователь работал, когда начал диалог.
+/// Если ИИ не помог, пользователь зовёт оператора: диалог получает supportStatus и попадает в очередь поддержки.
+model AssistantConversation {
+  id                 String         @id @default(uuid(7)) @db.Uuid
+  userId             String         @db.Uuid
+  orgRef             String?        @db.Uuid // без связи и не «organizationId»: диалог принадлежит пользователю, не арендатору
+  title              String         @default("Новый диалог")
+  messageCount       Int            @default(0)
+  supportStatus      SupportStatus?
+  supportRequestedAt DateTime?
+  supportClosedAt    DateTime?
+  operatorId         String?        @db.Uuid // последний ответивший оператор (без связи: оператора могут разжаловать)
+  userSeenAt         DateTime? // когда пользователь последний раз видел диалог — для счётчика непрочитанных
+  operatorSeenAt     DateTime? // то же для поддержки
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+  deletedAt          DateTime? // пользователь «очистил историю»: скрыт от него, остаётся в журнале поддержки
+
+  user     User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages AssistantMessage[]
+
+  @@index([userId, updatedAt])
+  @@index([updatedAt])
+  @@index([supportStatus, updatedAt])
+}
+
+model AssistantMessage {
+  id               String        @id @default(uuid(7)) @db.Uuid
+  conversationId   String        @db.Uuid
+  role             AssistantRole
+  content          String
+  support          Boolean       @default(false) // переписка с оператором: не уходит в ИИ и не тратит дневной лимит вопросов
+  authorId         String?       @db.Uuid // для OPERATOR — кто из поддержки ответил
+  page             String? // раздел интерфейса, где задан вопрос
+  model            String?
+  stopReason       String?
+  inputTokens      Int           @default(0)
+  outputTokens     Int           @default(0)
+  cacheReadTokens  Int           @default(0)
+  cacheWriteTokens Int           @default(0)
+  error            String?
+  createdAt        DateTime      @default(now())
+
+  conversation AssistantConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
   @@index([createdAt])
 }

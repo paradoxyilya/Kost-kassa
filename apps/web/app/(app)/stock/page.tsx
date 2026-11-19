@@ -1,57 +1,73 @@
 "use client";
+import { StockTransfers } from "@/components/stock-transfers";
 
 import { useMemo, useState } from "react";
-import { ArrowDownToLine, PackageSearch, Plus, Upload } from "lucide-react";
-import { Badge, Button, cn, EmptyState, formatMoney, formatNumber, formatPercent, Modal, SearchInput, Select, Table, Tabs, Td, Th, Tr, useToast } from "@kassa/ui";
+import { ArrowDownToLine, PackagePlus, PackageSearch, PlayCircle, Plus, Upload } from "lucide-react";
+import { Badge, Button, cn, EmptyState, formatMoney, formatNumber, formatPercent, Modal, SearchInput, Select, Skeleton, Table, Tabs, Td, Th, Tr, useToast } from "@kassa/ui";
+import { AddProductModal } from "@/components/add-product";
 import { PageHeader } from "@/components/app-shell";
-import { CATEGORIES, PRODUCTS, type Product } from "@/lib/mock";
+import { StockDocs } from "@/components/stock-docs";
+import { ApiError } from "@/lib/api";
+import { useStoreData } from "@/lib/catalog";
+import { useDemo } from "@/lib/demo";
+import type { Product } from "@/lib/mock";
+import { useSession } from "@/lib/session";
+import { useStockMsg } from "@/lib/messages/stock";
+
+type StockT = ReturnType<typeof useStockMsg>["t"];
 
 type Tab = "balances" | "receipts" | "transfers" | "writeoffs" | "inventory";
 
-function level(p: Product): { tone: "bad" | "warn" | "neutral"; label: string } | null {
-  if (p.stock <= 0) return { tone: "bad", label: "Нет в наличии" };
-  if (p.stock < p.min) return { tone: "warn", label: "Ниже минимума" };
+function level(p: Product, t: StockT): { tone: "bad" | "warn" | "neutral"; label: string } | null {
+  if (p.stock <= 0) return { tone: "bad", label: t("outOfStock") };
+  if (p.stock < p.min) return { tone: "warn", label: t("belowMin") };
   return null;
 }
 
-function ProductCard({ p }: { p: Product }) {
-  const rows: [string, string][] = [
-    ["Артикул", p.sku],
-    ["Штрихкод", p.barcode],
-    ["Категория", p.category],
-    ["Единица", p.unit],
+const markup = (p: Product) => (p.cost > 0 ? formatPercent((p.price - p.cost) / p.cost, 0) : "—");
+
+function ProductCard({ p, demo }: { p: Product; demo: boolean }) {
+  const { t } = useStockMsg();
+  const rows: [string, string, boolean][] = [
+    [t("sku"), p.sku, true],
+    [t("barcode"), p.barcode || "—", true],
+    ...(p.ntin ? ([[t("ntin"), p.ntin, true]] as [string, string, boolean][]) : []),
+    [t("category"), p.category, false],
+    [t("unit"), p.unit, false],
   ];
-  const warehouses = [
-    { name: "Абая, 52 — торговый зал", qty: Math.ceil(p.stock * 0.6) },
-    { name: "Абая, 52 — подсобка", qty: Math.floor(p.stock * 0.4) },
-    { name: "Сейфуллина, 410", qty: Math.round(p.min * 0.8) },
-  ];
+  const warehouses = demo
+    ? [
+        { name: t("demoHall"), qty: Math.ceil(p.stock * 0.6) },
+        { name: t("demoBack"), qty: Math.floor(p.stock * 0.4) },
+        { name: "Сейфуллина, 410", qty: Math.round(p.min * 0.8) },
+      ]
+    : [{ name: t("mainWarehouse"), qty: p.stock }];
   return (
     <div className="flex flex-col gap-6">
       <div className="grid grid-cols-3 border-y border-line py-4">
         <div>
-          <p className="text-xs text-ink-3">Цена</p>
+          <p className="text-xs text-ink-3">{t("price")}</p>
           <p className="num mt-1 text-md font-medium">{formatMoney(p.price)}</p>
         </div>
         <div className="border-l border-line pl-4">
-          <p className="text-xs text-ink-3">Себестоимость</p>
+          <p className="text-xs text-ink-3">{t("cost")}</p>
           <p className="num mt-1 text-md font-medium">{formatMoney(p.cost)}</p>
         </div>
         <div className="border-l border-line pl-4">
-          <p className="text-xs text-ink-3">Наценка</p>
-          <p className="num mt-1 text-md font-medium">{formatPercent((p.price - p.cost) / p.cost, 0)}</p>
+          <p className="text-xs text-ink-3">{t("markup")}</p>
+          <p className="num mt-1 text-md font-medium">{markup(p)}</p>
         </div>
       </div>
       <dl className="flex flex-col">
-        {rows.map(([k, v]) => (
+        {rows.map(([k, v, code]) => (
           <div key={k} className="flex justify-between gap-4 border-b border-line py-2.5 last:border-0">
             <dt className="text-ink-2">{k}</dt>
-            <dd className={cn("text-ink", (k === "Артикул" || k === "Штрихкод") && "code")}>{v}</dd>
+            <dd className={cn("text-ink", code && "code")}>{v}</dd>
           </div>
         ))}
       </dl>
       <div>
-        <h3 className="mb-1 text-sm font-semibold text-ink">Остатки по складам</h3>
+        <h3 className="mb-1 text-sm font-semibold text-ink">{t("byWarehouse")}</h3>
         {warehouses.map((w) => (
           <div key={w.name} className="flex justify-between gap-4 border-b border-line py-2.5 last:border-0">
             <span className="text-ink-2">{w.name}</span>
@@ -67,11 +83,20 @@ function ProductCard({ p }: { p: Product }) {
 
 export default function StockPage() {
   const toast = useToast();
+  const { can } = useSession();
+  const { t } = useStockMsg();
+  const { demo, products: PRODUCTS, isLoading, error, refetch } = useStoreData();
+  const { setDemo } = useDemo();
+  const CATEGORIES = useMemo(() => [...new Set(PRODUCTS.map((p) => p.category))].sort(), [PRODUCTS]);
+  const canManage = can("catalog.product.manage");
   const [tab, setTab] = useState<Tab>("balances");
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("all");
   const [onlyLow, setOnlyLow] = useState(false);
   const [open, setOpen] = useState<Product | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<Product | null>(null);
+
 
   const lowCount = PRODUCTS.filter((p) => p.stock < p.min).length;
 
@@ -83,7 +108,7 @@ export default function StockPage() {
         (!onlyLow || p.stock < p.min) &&
         (!q || p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q) || p.barcode.includes(q)),
     );
-  }, [query, category, onlyLow]);
+  }, [query, category, onlyLow, PRODUCTS]);
 
   const totalCost = rows.reduce((s, p) => s + p.cost * p.stock, 0);
   const totalRetail = rows.reduce((s, p) => s + p.price * p.stock, 0);
@@ -97,17 +122,23 @@ export default function StockPage() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        title="Товары и склад"
-        sub={`${PRODUCTS.length} наименования · 2 склада`}
+        title={t("title")}
+        sub={demo ? t("subDemo", { n: PRODUCTS.length }) : t("sub", { n: PRODUCTS.length })}
         actions={
           <>
-            <Button variant="ghost" icon={<Upload size={16} />} onClick={() => toast({ tone: "info", title: "Импорт из Excel", description: "Появится на этапе 5 вместе с приходом." })}>
-              Импорт
+            <Button variant="ghost" icon={<Upload size={16} />} onClick={() => toast({ tone: "info", title: t("importTitle"), description: t("importText") })}>
+              {t("import")}
             </Button>
-            <Button icon={<ArrowDownToLine size={16} />}>Приход</Button>
-            <Button variant="primary" icon={<Plus size={16} />}>
-              Товар
-            </Button>
+            {!demo && can("stock.document.manage") && PRODUCTS.length > 0 && (
+              <Button icon={<ArrowDownToLine size={16} />} onClick={() => setTab("receipts")}>
+                {t("tab.receipts")}
+              </Button>
+            )}
+            {canManage && !demo && (
+              <Button variant="primary" icon={<Plus size={16} />} onClick={() => setAdding(true)}>
+                {t("product")}
+              </Button>
+            )}
           </>
         }
       />
@@ -116,24 +147,63 @@ export default function StockPage() {
         value={tab}
         onChange={setTab}
         items={[
-          { value: "balances", label: "Остатки" },
-          { value: "receipts", label: "Приход", count: 12 },
-          { value: "transfers", label: "Перемещения", count: 3 },
-          { value: "writeoffs", label: "Списания", count: 1 },
-          { value: "inventory", label: "Ревизия" },
+          { value: "balances", label: t("tab.balances") },
+          { value: "receipts", label: t("tab.receipts") },
+          { value: "writeoffs", label: t("tab.writeoffs") },
+          { value: "inventory", label: t("tab.inventory") },
+          { value: "transfers", label: t("tab.transfers") },
         ]}
       />
 
-      {tab !== "balances" ? (
-        <EmptyState icon={<PackageSearch size={24} />} title="Документы появятся на этапе 5">
-          Здесь будет журнал складских документов. Сейчас в макете готова вкладка «Остатки».
+      {tab !== "balances" && demo ? (
+        <EmptyState icon={<PackageSearch size={24} />} title={t("demoDocs")}>
+          {t("demoDocsText")}
+        </EmptyState>
+      ) : tab === "transfers" ? (
+        <StockTransfers products={PRODUCTS} canCreate={can("stock.document.manage")} />
+      ) : tab === "receipts" || tab === "writeoffs" || tab === "inventory" ? (
+        <StockDocs
+          key={tab}
+          type={tab === "receipts" ? "RECEIPT" : tab === "writeoffs" ? "WRITE_OFF" : "INVENTORY"}
+          products={PRODUCTS}
+          canCreate={can(tab === "inventory" ? "stock.inventory.manage" : "stock.document.manage")}
+        />
+      ) : tab === "balances" && isLoading ? (
+        <div className="flex flex-col gap-3" aria-busy="true">
+          {Array.from({ length: 5 }, (_, i) => (
+            <Skeleton key={i} className="h-10 w-full" />
+          ))}
+        </div>
+      ) : tab === "balances" && !!error ? (
+        <EmptyState title={t("loadFailed")} action={<Button onClick={refetch}>{t("retry")}</Button>}>
+          {error instanceof ApiError ? error.message : t("checkNetwork")}
+        </EmptyState>
+      ) : tab === "balances" && PRODUCTS.length === 0 ? (
+        <EmptyState
+          icon={<PackagePlus size={24} />}
+          title={t("noProducts")}
+          action={
+            canManage && (
+              <div className="flex flex-wrap justify-center gap-2">
+                <Button variant="primary" icon={<Plus size={16} />} onClick={() => setAdding(true)}>
+                  {t("addOwn")}
+                </Button>
+                {/* Попробовать — в демо-режиме: настоящий склад не засоряем выдуманными товарами. */}
+                <Button icon={<PlayCircle size={16} />} onClick={() => setDemo(true)}>
+                  {t("tryDemo")}
+                </Button>
+              </div>
+            )
+          }
+        >
+          {t("noProductsText")}
         </EmptyState>
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-2">
-            <SearchInput value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Название, артикул или штрихкод" className="w-full sm:w-80" />
-            <Select value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Категория" className="w-full sm:w-48">
-              <option value="all">Все категории</option>
+            <SearchInput value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("search")} className="w-full sm:w-80" />
+            <Select value={category} onChange={(e) => setCategory(e.target.value)} aria-label={t("category")} className="w-full sm:w-48">
+              <option value="all">{t("allCategories")}</option>
               {CATEGORIES.map((c) => (
                 <option key={c}>{c}</option>
               ))}
@@ -147,14 +217,14 @@ export default function StockPage() {
                 onlyLow ? "border-warn bg-warn-soft text-warn" : "border-line-strong bg-surface text-ink-2 hover:bg-sunken",
               )}
             >
-              Ниже минимума
+              {t("belowMin")}
               <span className="tnum text-sm">{lowCount}</span>
             </button>
           </div>
 
           {rows.length === 0 ? (
-            <EmptyState icon={<PackageSearch size={24} />} title="Ничего не нашлось" action={<Button onClick={reset}>Сбросить фильтры</Button>}>
-              По запросу «{query || category}» товаров нет. Проверьте написание или уберите фильтры.
+            <EmptyState icon={<PackageSearch size={24} />} title={t("nothing")} action={<Button onClick={reset}>{t("resetFilters")}</Button>}>
+              {t("nothingText", { q: query || category })}
             </EmptyState>
           ) : (
             <>
@@ -163,19 +233,19 @@ export default function StockPage() {
                 <Table>
                   <thead>
                     <tr>
-                      <Th>Наименование</Th>
-                      <Th>Категория</Th>
-                      <Th align="right">Остаток</Th>
-                      <Th align="right">Мин.</Th>
-                      <Th align="right">Себестоимость</Th>
-                      <Th align="right">Цена</Th>
-                      <Th align="right">Наценка</Th>
-                      <Th align="right">Сумма остатка</Th>
+                      <Th>{t("name")}</Th>
+                      <Th>{t("category")}</Th>
+                      <Th align="right">{t("stock")}</Th>
+                      <Th align="right">{t("min")}</Th>
+                      <Th align="right">{t("cost")}</Th>
+                      <Th align="right">{t("price")}</Th>
+                      <Th align="right">{t("markup")}</Th>
+                      <Th align="right">{t("stockSum")}</Th>
                     </tr>
                   </thead>
                   <tbody>
                     {rows.map((p) => {
-                      const lv = level(p);
+                      const lv = level(p, t);
                       return (
                         <Tr key={p.id} interactive onClick={() => setOpen(p)}>
                           <Td>
@@ -199,7 +269,7 @@ export default function StockPage() {
                           </Td>
                           <Td num>{formatMoney(p.price)}</Td>
                           <Td num className="text-ink-2">
-                            {formatPercent((p.price - p.cost) / p.cost, 0)}
+                            {markup(p)}
                           </Td>
                           <Td num>{formatMoney(p.cost * p.stock)}</Td>
                         </Tr>
@@ -209,7 +279,7 @@ export default function StockPage() {
                   <tfoot>
                     <tr className="border-t border-line-strong">
                       <Td colSpan={7} className="text-ink-2">
-                        Итого по {rows.length} позициям · в розничных ценах <span className="num text-ink">{formatMoney(totalRetail)}</span>
+                        {t("totalLine", { n: rows.length })} <span className="num text-ink">{formatMoney(totalRetail)}</span>
                       </Td>
                       <Td num className="font-medium">
                         {formatMoney(totalCost)}
@@ -222,7 +292,7 @@ export default function StockPage() {
               {/* Телефон — список */}
               <ul className="flex flex-col border-t border-line md:hidden">
                 {rows.map((p) => {
-                  const lv = level(p);
+                  const lv = level(p, t);
                   return (
                     <li key={p.id}>
                       <button type="button" onClick={() => setOpen(p)} className="flex w-full items-start justify-between gap-3 border-b border-line py-3 text-left">
@@ -244,7 +314,7 @@ export default function StockPage() {
                   );
                 })}
                 <li className="flex justify-between py-3 text-base">
-                  <span className="text-ink-2">Сумма остатка</span>
+                  <span className="text-ink-2">{t("stockSum")}</span>
                   <span className="num font-medium">{formatMoney(totalCost)}</span>
                 </li>
               </ul>
@@ -258,16 +328,28 @@ export default function StockPage() {
         open={!!open}
         onClose={() => setOpen(null)}
         title={open?.name ?? ""}
-        description={open ? `${formatNumber(open.stock)} ${open.unit} на складах филиала` : undefined}
+        description={open ? t("inBranch", { n: formatNumber(open.stock), u: open.unit }) : undefined}
         footer={
           <>
-            <Button onClick={() => setOpen(null)}>Закрыть</Button>
-            <Button variant="primary">Изменить</Button>
+            <Button onClick={() => setOpen(null)}>{t("close")}</Button>
+            {canManage && !demo && (
+              <Button
+                variant="primary"
+                onClick={() => {
+                  setEditing(open);
+                  setOpen(null);
+                }}
+              >
+                {t("edit")}
+              </Button>
+            )}
           </>
         }
       >
-        {open && <ProductCard p={open} />}
+        {open && <ProductCard p={open} demo={demo} />}
       </Modal>
+      <AddProductModal open={adding} onClose={() => setAdding(false)} categories={CATEGORIES} />
+      <AddProductModal open={!!editing} onClose={() => setEditing(null)} categories={CATEGORIES} product={editing} />
     </div>
   );
 }

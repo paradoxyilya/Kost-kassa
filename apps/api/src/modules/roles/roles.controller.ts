@@ -9,6 +9,7 @@ import { PrismaService } from "../../infra/prisma.service";
 
 const KNOWN = new Set<string>(ALL_PERMISSIONS);
 const OWNER_ROLE = SYSTEM_ROLES[0].name;
+const SYSTEM_ROLE_ORDER = new Map(SYSTEM_ROLES.map((r, i) => [r.name, i]));
 
 function clean(permissions: string[]): string[] {
   const unknown = permissions.filter((p) => !KNOWN.has(p));
@@ -40,7 +41,12 @@ export class RolesController {
       orderBy: [{ isSystem: "desc" }, { createdAt: "asc" }],
       select: { id: true, name: true, isSystem: true, permissions: true, _count: { select: { memberships: { where: { deletedAt: null } } } } },
     });
-    return roles.map(({ _count, ...r }) => ({ ...r, isOwnerRole: r.isSystem && r.name === OWNER_ROLE, members: _count.memberships }));
+    // Системные роли создаются одним запросом с одинаковым createdAt — их порядок задаём явно, как в SYSTEM_ROLES.
+    const rank = (r: { isSystem: boolean; name: string }) => (r.isSystem ? SYSTEM_ROLE_ORDER.get(r.name) ?? SYSTEM_ROLES.length : SYSTEM_ROLES.length + 1);
+    return roles
+      .map((r, i) => ({ r, i }))
+      .sort((a, b) => rank(a.r) - rank(b.r) || a.i - b.i)
+      .map(({ r: { _count, ...r } }) => ({ ...r, isOwnerRole: r.isSystem && r.name === OWNER_ROLE, members: _count.memberships }));
   }
 
   @Post("roles")

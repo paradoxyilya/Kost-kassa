@@ -2,7 +2,9 @@ import { Injectable, Logger } from "@nestjs/common";
 import { createTransport, type Transporter } from "nodemailer";
 import type { Locale } from "@kassa/shared";
 import { env } from "../../config/env";
-import { inviteMail, otpMail } from "./templates";
+import { accountExistsMail, inviteMail, otpMail } from "./templates";
+import { receiptHtml, receiptSubject, receiptText, type ReceiptData } from "@kassa/shared";
+import { AppError } from "../../common/errors";
 
 /**
  * Отправка писем через любой SMTP (SMTP_URL).
@@ -10,6 +12,14 @@ import { inviteMail, otpMail } from "./templates";
  */
 @Injectable()
 export class MailService {
+  async sendReceipt(to: string, receipt: ReceiptData, locale: Locale = "ru"): Promise<void> {
+    try {
+      const sent = await this.send(to, { subject: receiptSubject(receipt.number, locale), text: receiptText(receipt, locale), html: receiptHtml(receipt, 80, undefined, locale) });
+      if (!sent) throw new Error("unconfigured");
+    } catch {
+      throw new AppError("receipt_mail_failed", "Не удалось отправить чек. Проверьте настройки почты и повторите.", 503);
+    }
+  }
   private readonly logger = new Logger("Mail");
   private readonly transport: Transporter | null = env().SMTP_URL ? createTransport(env().SMTP_URL) : null;
 
@@ -28,9 +38,26 @@ export class MailService {
     return true;
   }
 
-  async sendOtp(to: string, code: string, locale: Locale): Promise<void> {
-    const sent = await this.send(to, otpMail(code, locale, env().OTP_TTL_MIN));
-    if (!sent) this.logger.warn(`SMTP не настроен. Код входа для ${to}: ${code}`);
+  async sendOtp(to: string, code: string, locale: Locale, purpose: "login" | "register" | "reset" = "login"): Promise<void> {
+    const sent = await this.send(to, otpMail(code, locale, env().OTP_TTL_MIN, purpose));
+    if (!sent) this.logger.warn(`SMTP не настроен. Код ${purpose === "register" ? "регистрации" : purpose === "reset" ? "смены пароля" : "входа"} для ${to}: ${code}`);
+  }
+
+  /** Проверка настроек почты из админ-панели. Отправляет только через настоящий SMTP. */
+  async sendTest(to: string): Promise<void> {
+    if (!this.transport) throw new Error("SMTP не настроен");
+    await this.transport.sendMail({
+      from: env().MAIL_FROM,
+      to,
+      subject: "Kassa: проверка почты",
+      text: `Это тестовое письмо из админ-панели Kassa. Если вы его получили, отправка почты работает.\n\n${new Date().toLocaleString("ru-RU")}`,
+    });
+  }
+
+  async sendAccountExists(to: string, locale: Locale): Promise<void> {
+    const loginUrl = `${env().WEB_URL}/login?email=${encodeURIComponent(to)}`;
+    const sent = await this.send(to, accountExistsMail(loginUrl, locale));
+    if (!sent) this.logger.warn(`SMTP не настроен. ${to} уже зарегистрирован — письмо «войдите» не отправлено.`);
   }
 
   async sendInvite(to: string, opts: { organization: string; inviter: string; role: string; locale: Locale }): Promise<void> {

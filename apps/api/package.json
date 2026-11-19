@@ -9,9 +9,11 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "jest",
     "prisma:generate": "prisma generate",
+    "superadmin": "node --env-file=.env scripts/superadmin.mjs",
     "prisma:validate": "prisma validate"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.9.0",
     "@kassa/shared": "workspace:*",
     "@nestjs/common": "^11.1.0",
     "@nestjs/core": "^11.1.0",

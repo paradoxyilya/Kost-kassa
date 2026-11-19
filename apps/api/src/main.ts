@@ -7,10 +7,14 @@ import { cleanupOpenApiDoc } from "nestjs-zod";
 import { AppModule } from "./app.module";
 import { configure } from "./bootstrap";
 import { env } from "./config/env";
+import { MemoryLogger } from "./infra/memory-logger";
 
 async function main() {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule);
-  app.set("trust proxy", 1);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: new MemoryLogger() });
+  // Не «1»: иначе при прямом доступе к API любой подставит свой X-Forwarded-For и обойдёт лимиты по IP.
+  const trust = env().TRUST_PROXY;
+  app.set("trust proxy", /^\d+$/.test(trust) ? Number(trust) : trust === "true" ? true : trust === "false" ? false : trust.split(",").map((s) => s.trim()));
+  if (env().DEV_MAILBOX === "true" && env().SMTP_URL) new Logger("Kassa").warn("DEV_MAILBOX включён вместе с SMTP: любой, кто откроет /dev/mail, увидит коды входа. Выключите его, когда почта настроена.");
   configure(app);
 
   const doc = new DocumentBuilder().setTitle("Kassa API").setDescription("REST API облачной ERP Kassa. Суммы — целые тиыны.").setVersion("0.3").addBearerAuth().build();

@@ -32,9 +32,10 @@ export class BranchesController {
   @Post()
   @RequirePermission("settings.branch.manage")
   async create(@Auth() auth: OrgContext, @Body() dto: BranchDto) {
-    await this.plans.assertCanAdd(auth.orgId, "branches");
     const input: BranchInput = dto;
     return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Organization" WHERE id = ${auth.orgId}::uuid FOR UPDATE`;
+      await this.plans.assertCanAdd(auth.orgId, "branches");
       const branch = await tx.branch.create({ data: { organizationId: auth.orgId, name: input.name, address: input.address, phone: input.phone } });
       await tx.warehouse.create({ data: { organizationId: auth.orgId, branchId: branch.id, name: "Основной склад" } });
       await this.audit.log(auth, "branch.create", { type: "Branch", id: branch.id }, { name: branch.name }, tx);
@@ -46,7 +47,7 @@ export class BranchesController {
   @RequirePermission("settings.branch.manage")
   async update(@Auth() auth: OrgContext, @Param("id", ParseUUIDPipe) id: string, @Body() dto: BranchDto) {
     const db = this.prisma.forOrg(auth.orgId);
-    const before = await db.branch.findFirst({ where: { id, deletedAt: null } });
+    const before = await db.branch.findFirst({ where: { id, deletedAt: null, ...(!auth.allBranches ? { id: { in: auth.branchIds.filter(b => b === id) } } : {}) } });
     if (!before) throw notFound("Филиал");
     const branch = await db.branch.update({ where: { id }, data: { name: dto.name, address: dto.address, phone: dto.phone } });
     const changes = diff(before, dto);
@@ -59,10 +60,22 @@ export class BranchesController {
   @RequirePermission("settings.branch.manage")
   async remove(@Auth() auth: OrgContext, @Param("id", ParseUUIDPipe) id: string) {
     const db = this.prisma.forOrg(auth.orgId);
-    const branch = await db.branch.findFirst({ where: { id, deletedAt: null } });
+    const branch = await db.branch.findFirst({ where: { id, deletedAt: null, ...(!auth.allBranches ? { id: { in: auth.branchIds.filter(b => b === id) } } : {}) } });
     if (!branch) throw notFound("Филиал");
     if ((await db.branch.count({ where: { deletedAt: null } })) <= 1) throw new AppError("last_branch", "Нельзя удалить единственный филиал.");
-    await db.branch.update({ where: { id }, data: { deletedAt: new Date(), isActive: false } });
-    await this.audit.log(auth, "branch.delete", { type: "Branch", id }, { name: branch.name });
+    // Вместе с филиалом закрываются его кассы и склады: иначе касса удалённого филиала продолжала бы продавать,
+    // а остатки его складов пропали бы из учёта. Поэтому сначала — закрыть смены и освободить склады.
+    await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Branch" WHERE id = ${id}::uuid AND "organizationId" = ${auth.orgId}::uuid FOR UPDATE`;
+      if (await tx.shift.count({ where: { status: "OPEN", register: { branchId: id, deletedAt: null } } }))
+        throw new AppError("shift_open", "На кассе филиала открыта смена. Закройте смену перед удалением филиала.", 409);
+      if (await tx.stockBalance.count({ where: { quantity: { not: 0 }, warehouse: { branchId: id, deletedAt: null } } }))
+        throw new AppError("branch_has_stock", "На складах филиала есть остатки. Переместите или спишите их перед удалением филиала.", 409);
+      const now = new Date();
+      await tx.cashRegister.updateMany({ where: { organizationId: auth.orgId, branchId: id, deletedAt: null }, data: { deletedAt: now, isActive: false } });
+      await tx.warehouse.updateMany({ where: { organizationId: auth.orgId, branchId: id, deletedAt: null }, data: { deletedAt: now } });
+      await tx.branch.update({ where: { id }, data: { deletedAt: now, isActive: false } });
+      await this.audit.log(auth, "branch.delete", { type: "Branch", id }, { name: branch.name }, tx);
+    });
   }
 }

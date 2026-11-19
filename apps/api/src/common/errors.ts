@@ -56,6 +56,12 @@ export class AllExceptionsFilter implements ExceptionFilter {
       const message = status === 404 ? "Такого адреса нет" : status === 401 ? "Сессия закончилась. Войдите заново." : status === 413 ? "Слишком большой запрос" : "Запрос не выполнен";
       return res.status(status).json({ code: status === 404 ? "not_found" : status === 401 ? "unauthorized" : "bad_request", message });
     }
+    // Ошибки разбора тела запроса (body-parser): слишком большой или битый JSON — это ошибка клиента, не 500.
+    const status = (exception as { status?: number; statusCode?: number })?.status ?? (exception as { statusCode?: number })?.statusCode;
+    if (typeof status === "number" && status >= 400 && status < 500 && (exception as { expose?: boolean }).expose) {
+      if (status === 413) return res.status(413).json({ code: "payload_too_large", message: "Слишком большой запрос" });
+      return res.status(status).json({ code: "bad_request", message: "Не получилось прочитать запрос. Проверьте формат данных." });
+    }
     this.logger.error(exception instanceof Error ? exception.stack : String(exception));
     return res.status(500).json({ code: "internal", message: "Что-то пошло не так на нашей стороне. Попробуйте ещё раз через минуту." });
   }
