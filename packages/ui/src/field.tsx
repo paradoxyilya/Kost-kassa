@@ -20,8 +20,9 @@ export interface FieldProps {
 /** Подпись + поле + подсказка или ошибка. Ошибка заменяет подсказку. */
 export function Field({ label, hint, error, optional, children, className }: FieldProps) {
   return (
-    <label className={cn("flex flex-col gap-1.5", className)}>
-      <span className="flex items-baseline justify-between text-sm font-medium text-ink">
+    // min-w-0 и перенос «необязательно»: в узкой колонке (два поля в ряд на телефоне) подпись не вылезает за край.
+    <label className={cn("flex min-w-0 flex-col gap-1.5", className)}>
+      <span className="flex flex-wrap items-baseline justify-between gap-x-2 text-sm font-medium text-ink">
         {label}
         {optional && <span className="font-normal text-ink-3">{uiText("optional")}</span>}
       </span>

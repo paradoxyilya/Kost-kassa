@@ -40,11 +40,11 @@ export default function Layout() {
         }}
       />
       <Tabs.Screen
-        name="inventory"
+        name="stock"
         options={{
           title: m("tab.inventory"),
-          tabBarIcon: icon("barcode", "barcode-outline"),
-          href: s.can("stock.inventory.manage") ? undefined : null,
+          tabBarIcon: icon("cube", "cube-outline"),
+          href: s.can("catalog.product.view") || s.can("stock.inventory.manage") ? undefined : null,
         }}
       />
       <Tabs.Screen

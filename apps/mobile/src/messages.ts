@@ -8,7 +8,7 @@ const ru = {
   // вкладки
   "tab.pos": "Касса",
   "tab.sales": "Чеки",
-  "tab.inventory": "Ревизия",
+  "tab.inventory": "Склад",
   "tab.overview": "Обзор",
   "tab.profile": "Профиль",
   // вход
@@ -367,7 +367,7 @@ type Key = keyof typeof ru;
 const kk: Record<Key, string> = {
   "tab.pos": "Касса",
   "tab.sales": "Чектер",
-  "tab.inventory": "Түгендеу",
+  "tab.inventory": "Қойма",
   "tab.overview": "Шолу",
   "tab.profile": "Профиль",
   "login.tagline": "Касса, қойма және есеп телефонда",
@@ -709,7 +709,7 @@ const kk: Record<Key, string> = {
 const en: Record<Key, string> = {
   "tab.pos": "Register",
   "tab.sales": "Receipts",
-  "tab.inventory": "Stock count",
+  "tab.inventory": "Stock",
   "tab.overview": "Overview",
   "tab.profile": "Profile",
   "login.tagline": "Register, stock and accounting on your phone",

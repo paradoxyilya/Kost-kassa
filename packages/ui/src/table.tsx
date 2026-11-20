@@ -2,8 +2,13 @@ import type { HTMLAttributes, TdHTMLAttributes, ThHTMLAttributes } from "react";
 import { cn } from "./cn";
 
 /** Таблица: линии 1px, без зебры, числа выровнены вправо. */
+/** Таблица прокручивается вбок внутри своей обёртки: на телефоне широкая таблица не растягивает всю страницу. */
 export function Table({ className, ...rest }: HTMLAttributes<HTMLTableElement>) {
-  return <table className={cn("w-full border-collapse text-base", className)} {...rest} />;
+  return (
+    <div className="max-w-full min-w-0 overflow-x-auto">
+      <table className={cn("w-full border-collapse text-base", className)} {...rest} />
+    </div>
+  );
 }
 
 export function Th({ className, align, ...rest }: ThHTMLAttributes<HTMLTableCellElement> & { align?: "left" | "right" }) {

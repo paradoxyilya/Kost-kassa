@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { Pressable, View } from "react-native";
+import { router } from "expo-router";
 import { stockInventorySchema } from "@kassa/shared";
 import { useSession } from "../../src/session";
 import { useMsg } from "../../src/messages";
@@ -72,15 +73,16 @@ export default function Inventory() {
     }
   };
 
+  const back = <IconBtn icon="chevron-back" label={s.t("common.back")} onPress={() => router.back()} />;
   if (!can)
     return (
-      <Screen title={m("inv.title")}>
+      <Screen title={m("inv.title")} left={back}>
         <Empty icon="lock-closed-outline" title={m("inv.noRight")} />
       </Screen>
     );
   if (!draft.ready)
     return (
-      <Screen title={m("inv.title")}>
+      <Screen title={m("inv.title")} left={back}>
         <Busy />
         <ErrorText error={draft.error} />
       </Screen>
@@ -92,6 +94,7 @@ export default function Inventory() {
     <Screen
       title={m("inv.title")}
       subtitle={entries.length ? m("inv.counted", { n: counted }) : undefined}
+      left={back}
       right={<IconBtn icon="refresh" label={m("common.refresh")} onPress={() => void Promise.all([wh.reload(), products.reload()])} />}
       footer={
         d.uncertain ? undefined : (
