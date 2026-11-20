@@ -68,7 +68,7 @@ export class MoneyService {
   }
   async post(auth: OrgContext, input: MoneyOperationInput) {
     return this.db.$transaction(async tx => {
-      // Serialize repeated requests with the same id, including conflicting payloads.
+      // если пришло несколько запросов с тем же id - выполняем по очереди
       await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${input.id}, 0))::text`;
       const existing = await tx.moneyTransaction.findUnique({ where: { id: input.id } });
       const ids = [input.accountId, ...(input.type === "TRANSFER" ? [input.toAccountId!] : [])].sort();

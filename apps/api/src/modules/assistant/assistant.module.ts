@@ -4,7 +4,7 @@ import { AssistantLlm } from "./assistant-llm";
 import { AssistantService } from "./assistant.service";
 import { SupportService } from "./support.service";
 
-/** ИИ-помощник: чат со стримингом ответов, история диалогов, лимиты, вызов оператора. Настройки — в админ-панели. */
+// помощник: чат со стримом, история, лимиты, вызов оператора. настройки в админке
 @Module({
   controllers: [AssistantController],
   providers: [AssistantService, AssistantLlm, SupportService],

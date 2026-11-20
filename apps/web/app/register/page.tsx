@@ -32,7 +32,7 @@ const EMPTY = {
 type Form = typeof EMPTY;
 type Errors = Partial<Record<keyof Form | "captchaToken" | "_", string>>;
 
-/** Подсказки к паролю — те же правила, что проверяет сервер. */
+// подсказки к паролю, правила те же что на сервере
 function PasswordHints({ value }: { value: string }) {
   const rules = [
     { ok: value.length >= 10, text: "не короче 10 символов" },
@@ -76,7 +76,7 @@ export default function RegisterPage() {
     if (step === "code") codeRef.current?.focus();
   }, [step]);
 
-  // Налоговые режимы и закрытие регистрации ведёт администратор платформы; при недоступности API — список по умолчанию.
+  // налоговые режимы и закрыта ли регистрация - это из админки. если api не ответил - дефолтный список
   const reference = useQuery({ queryKey: ["reference"], queryFn: () => api<{ taxRegimes: { value: string; label: string }[]; registrationOpen: boolean }>("/reference"), staleTime: 60_000 });
   const taxRegimes = reference.data?.taxRegimes ?? TAX_REGIMES;
   const okedQuery = form.oked.trim();
@@ -264,7 +264,7 @@ export default function RegisterPage() {
                 {(errors.vatSeries || errors.vatNumber || errors.vatRate) && <p className="mt-1.5 text-sm text-bad">{errors.vatSeries ?? errors.vatNumber ?? errors.vatRate}</p>}
               </div>
 
-              {/* Ловушка для ботов: человек это поле не видит и не заполняет. */}
+              {/* ловушка для ботов, человек это поле не видит */}
               <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
                 <label>
                   Сайт

@@ -23,25 +23,25 @@ type PosCustomer = { id: string; fullName: string; phone: string | null; bonusBa
 type Parked = { id: number; lines: Line[]; discountPct: number; at: string; customer?: PosCustomer | null };
 type Done = { id?: string; receipt?: ReceiptData; number: string; total: number; change: number; method: Method; fiscalSign: string | null; offline?: boolean; bonusSpent?: number; bonusEarned?: number; customer?: { name: string; balance: number } };
 
-/** Время «14:05» в формате выбранного языка. */
+// время "14:05" в формате языка
 function useTime() {
   const { dateLocale } = useI18n();
   return (iso: string) => new Date(iso).toLocaleTimeString(dateLocale, { hour: "2-digit", minute: "2-digit" });
 }
 
-/** Текст ошибки: от сервера — как есть, остальное — общая фраза на выбранном языке. */
+// текст ошибки: от сервера как есть, остальное общей фразой
 function useErrText() {
   const { t } = useI18n();
   return (e: unknown) => (e instanceof ApiError ? e.message : t("common.error"));
 }
 
-/** Есть ли у сотрудника право. Владелец может всё. */
+// есть ли у сотрудника право, владельцу можно всё
 function usePermission() {
   const { me } = useSession();
   return (code: string) => !!me?.membership && (me.membership.isOwner || me.membership.permissions.includes(code));
 }
 
-/** Расчёт чека в целых тиынах. */
+// считаем чек в целых тиынах
 function calc(lines: Line[], discountPct: number, byId: Map<string, Product>, vatRateBp: number) {
   const subtotal = lines.reduce((s, l) => s + byId.get(l.id)!.price * l.qty, 0);
   const discount = Math.round((subtotal * discountPct) / 100);
@@ -111,10 +111,10 @@ function PosScreen({ products: PRODUCTS, store: STORE, demo, register }: { produ
   const can = usePermission();
   const afterChange = useAfterPosChange();
   const shift = register?.shift ?? null;
-  // Смена закрыта — сразу предлагаем открыть.
+  // смена закрыта - сразу предлагаем открыть
   const [shiftOpen, setShiftOpen] = useState(() => !demo && !!register && !register.shift);
   const [busy, setBusy] = useState(false);
-  /** id чека создаётся при открытии оплаты: повторная отправка после обрыва связи не задвоит продажу. */
+  // id чека делаем при открытии оплаты, чтобы повтор после обрыва связи не задвоил продажу
   const saleIdRef = useRef<string>("");
   const searchRef = useRef<HTMLInputElement>(null);
   const byId = useMemo(() => new Map(PRODUCTS.map((p) => [p.id, p])), [PRODUCTS]);
@@ -142,7 +142,7 @@ function PosScreen({ products: PRODUCTS, store: STORE, demo, register }: { produ
   const bonusProgram = useQuery({ queryKey: ["customers", "bonus-settings"], queryFn: () => api<{ bonusEarnBp: number; bonusMaxSpendBp: number }>("/customers/bonus-settings"), enabled: !demo && can("crm.customer.view"), staleTime: 60_000 });
 
   const totals = useMemo(() => calc(lines, discountPct, byId, STORE.vatRateBp), [lines, discountPct, byId, STORE.vatRateBp]);
-  /** Сколько бонусов можно списать в этом чеке и сколько остаётся оплатить деньгами. */
+  // сколько бонусов можно списать в этом чеке и сколько остаётся деньгами
   const bonusMax = customer && bonusProgram.data ? maxBonusSpend(totals.total, customer.bonusBalance, bonusProgram.data.bonusMaxSpendBp) : 0;
   const bonus = Math.min(bonusUse, bonusMax);
   const due = totals.total - bonus;
@@ -150,7 +150,7 @@ function PosScreen({ products: PRODUCTS, store: STORE, demo, register }: { produ
   const pickCustomer = (c: PosCustomer | null) => {
     setCustomer(c);
     setBonusUse(0);
-    // Персональная скидка подставляется сама, если она больше уже выбранной.
+    // персональная скидка ставится сама если она больше уже выбранной
     if (c?.discountBp) setDiscountPct((d) => Math.max(d, Math.floor(c.discountBp / 100)));
   };
 
@@ -236,7 +236,7 @@ function PosScreen({ products: PRODUCTS, store: STORE, demo, register }: { produ
   const confirm = async () => {
     if (payInvalid || mixedInvalid || busy) return;
     if (demo || !register) {
-      // Демо-режим: чек остаётся в браузере и в отчёты не попадает.
+      // демо: чек остаётся в браузере, в отчёты не идёт
       takeStock();
       setDone({ number: String(receiptNo).padStart(6, "0"), total: totals.total, change: Math.max(change, 0), method, fiscalSign: String(2_860_000_000 + receiptNo * 7919) });
       setReceiptNo((n) => n + 1);
@@ -297,7 +297,7 @@ function PosScreen({ products: PRODUCTS, store: STORE, demo, register }: { produ
     searchRef.current?.focus();
   };
 
-  // Горячие клавиши
+  // горячие клавиши
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "F2") {
@@ -322,7 +322,7 @@ function PosScreen({ products: PRODUCTS, store: STORE, demo, register }: { produ
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lines.length, park, openPay, done]);
 
-  // Сканер штрихкодов вводит код и жмёт Enter
+  // сканер штрихкодов вводит код и жмёт Enter
   const onSearchKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key !== "Enter") return;
     const q = query.trim();
@@ -366,7 +366,7 @@ function PosScreen({ products: PRODUCTS, store: STORE, demo, register }: { produ
 
   return (
     <div className="flex h-dvh flex-col bg-bg">
-      {/* Верхняя панель */}
+      {/* верхняя панель */}
       <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-line px-3 sm:px-4">
         <div className="flex min-w-0 items-center gap-2">
           <Link href="/dashboard" aria-label={t("pos.toCabinet")} title={t("pos.toCabinet")} className="flex size-10 shrink-0 items-center justify-center rounded-md text-ink-2 transition-colors duration-150 hover:bg-sunken hover:text-ink">
@@ -427,7 +427,7 @@ function PosScreen({ products: PRODUCTS, store: STORE, demo, register }: { produ
       </header>
 
       <div className="flex min-h-0 flex-1">
-        {/* Каталог */}
+        {/* каталог */}
         <section className="flex min-w-0 flex-1 flex-col">
           <div className="flex flex-col gap-3 px-3 pt-3 sm:px-4 sm:pt-4">
             <SearchInput
@@ -496,11 +496,11 @@ function PosScreen({ products: PRODUCTS, store: STORE, demo, register }: { produ
           </div>
         </section>
 
-        {/* Чек — десктоп и планшет */}
+        {/* чек на компе и планшете */}
         <aside className="hidden w-[400px] shrink-0 flex-col border-l border-line bg-surface lg:flex xl:w-[440px]">{cart}</aside>
       </div>
 
-      {/* Телефон: итог и переход к чеку под большим пальцем */}
+      {/* телефон: итог и кнопка к чеку внизу под большим пальцем */}
       <div className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden">
         <Button variant="primary" size="xl" block disabled={!lines.length} onClick={() => setCartOpen(true)} className="justify-between">
           <span className="flex items-center gap-2">
@@ -527,7 +527,7 @@ function PosScreen({ products: PRODUCTS, store: STORE, demo, register }: { produ
         <div className="-mx-5 -my-5 flex min-h-[50dvh] flex-col sm:-mx-6">{cart}</div>
       </Modal>
 
-      {/* Скидка */}
+      {/* скидка */}
       <Modal open={discountOpen} onClose={() => setDiscountOpen(false)} title={t("pos.discountTitle")} size="sm">
         <div className="grid grid-cols-4 gap-2">
           {[0, 3, 5, 10, 15, 20, 30, 50].map((v) => (
@@ -550,7 +550,7 @@ function PosScreen({ products: PRODUCTS, store: STORE, demo, register }: { produ
         <p className="mt-4 text-sm text-ink-3">{t("pos.discountNote")}</p>
       </Modal>
 
-      {/* Отложенные чеки */}
+      {/* отложенные чеки */}
       <Modal open={parkedOpen} onClose={() => setParkedOpen(false)} title={t("pos.parkedTitle")} size="sm">
         {parked.length === 0 ? (
           <EmptyState className="py-4" icon={<PauseCircle size={24} />} title={t("pos.parkedEmpty")}>
@@ -578,7 +578,7 @@ function PosScreen({ products: PRODUCTS, store: STORE, demo, register }: { produ
         )}
       </Modal>
 
-      {/* Оплата */}
+      {/* оплата */}
       <Modal
         open={payOpen}
         onClose={done ? finish : () => setPayOpen(false)}
@@ -743,7 +743,7 @@ function PosScreen({ products: PRODUCTS, store: STORE, demo, register }: { produ
   );
 }
 
-/** Покупатель: поиск по телефону, имени или карте (сканер карты — код + Enter), быстрое создание. */
+// покупатель: поиск по телефону, имени или карте (сканер карты = код + Enter), быстро создать
 function CustomerPicker({ open, onClose, onPick, canCreate }: { open: boolean; onClose: () => void; onPick: (c: PosCustomer) => void; canCreate: boolean }) {
   const { t } = useI18n();
   const errText = useErrText();
@@ -845,7 +845,7 @@ function CustomerPicker({ open, onClose, onPick, canCreate }: { open: boolean; o
   );
 }
 
-/** Смена: открытие, X-отчёт, внесение и изъятие наличных, закрытие с Z-отчётом. */
+// смена: открыть, X-отчёт, внести/изъять наличку, закрыть с Z-отчётом
 function ShiftPanel({
   open,
   onClose,

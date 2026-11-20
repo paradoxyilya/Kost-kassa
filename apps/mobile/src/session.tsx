@@ -13,10 +13,8 @@ import { ApiClient, ApiError, normalizeServer } from "./core/api-client";
 import type { LoginResult, Me } from "./types";
 const SERVER_KEY = "kassa.server",
   TOKEN_KEY = "kassa.session";
-/**
- * Защищённое хранилище телефона (Keychain / Keystore). В веб-просмотре для разработки его нет —
- * там ключ лежит в sessionStorage вкладки и пропадает при её закрытии.
- */
+// защищённое хранилище телефона (Keychain / Keystore). в веб-версии для разработки его нет,
+// там ключ в sessionStorage и пропадает когда закрыл вкладку
 const secure =
   Platform.OS === "web"
     ? {
@@ -29,7 +27,7 @@ interface Session {
   me: Me | null;
   client: ApiClient;
   loading: boolean;
-  /** Запуск не удался из-за сети: вход сохранён, нужно повторить. */
+  // не запустились из-за сети, вход сохранён, надо повторить
   offline: boolean;
   retry(): void;
   server: string;
@@ -41,7 +39,7 @@ interface Session {
   switchOrganization(id: string): Promise<void>;
   logout(): Promise<void>;
   reload(): Promise<void>;
-  /** Принять свежий профиль из ответа сервера (после изменения имени, пароля, 2FA). */
+  // взять свежий профиль из ответа (после смены имени, пароля, 2FA)
   updateMe(me: Me): void;
   setLocale(locale: Locale): Promise<void>;
   can(code: string): boolean;
@@ -79,7 +77,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
           await secure.deleteItemAsync(TOKEN_KEY);
         },
       },
-      // Обёртка, а не сам fetch: в браузере fetch, вызванный не от window, падает с «Illegal invocation».
+      // обёртка, а не сам fetch: в браузере fetch не от window падает с "Illegal invocation"
       (input, init) => fetch(input, init),
       () => {
         setMe(null);
@@ -111,7 +109,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         }
       } catch (e) {
         setMe(null);
-        // Нет сети: ключ входа сохранён, показываем «Повторить», а не экран входа.
+        // нет сети: вход сохранён, показываем "Повторить", а не логин
         if (e instanceof ApiError && e.code === "network") setOffline(true);
       } finally {
         setLoading(false);
@@ -127,7 +125,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       );
     }
   };
-  // До входа — язык, выбранный на экране входа (или ru); после — язык из профиля.
+  // до входа язык с экрана входа (или ru), после - из профиля
   const [guestLocale, setGuestLocale] = useState<Locale>("ru");
   useEffect(() => {
     void AsyncStorage.getItem("kassa.locale").then((l) => {

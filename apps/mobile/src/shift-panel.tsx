@@ -6,10 +6,10 @@ import { Amount, Btn, Card, ErrorText, Field, Lines, Notice, Numpad, Segments, S
 import { parseMoney } from "./core/cart";
 import type { Register, Shift } from "./types";
 
-/** «12 500,5» с клавиатуры → тиыны; пусто — 0. */
+// "12 500,5" с клавиатуры -> тиыны, пусто = 0
 const typed = (v: string) => (v ? parseMoney(v.replace(",", ".")) : 0);
 
-/** Смена закрыта: крупная карточка с клавиатурой для размена и кнопкой «Открыть смену». */
+// смена закрыта: большая карточка с клавиатурой для размена и кнопкой "Открыть смену"
 export function OpenShift({ register, reload }: { register: Register; reload: () => Promise<void> }) {
   const s = useSession();
   const m = useMsg();
@@ -58,7 +58,7 @@ export function OpenShift({ register, reload }: { register: Register; reload: ()
   );
 }
 
-/** Итоги смены (X-отчёт по открытой, Z-отчёт по закрытой). */
+// итоги смены (X-отчёт по открытой, Z по закрытой)
 export function ShiftTotalsView({ shift }: { shift: Shift }) {
   const s = useSession();
   const t = shift.totals;
@@ -87,7 +87,7 @@ export function ShiftTotalsView({ shift }: { shift: Shift }) {
   );
 }
 
-/** Лист «Смена»: X-отчёт, внесение/изъятие, закрытие с пересчётом. */
+// лист "Смена": X-отчёт, внесение/изъятие, закрытие с пересчётом
 export function ShiftSheet({ open, onClose, register, reload }: { open: boolean; onClose: () => void; register: Register; reload: () => Promise<void> }) {
   const s = useSession();
   const m = useMsg();

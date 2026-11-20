@@ -16,7 +16,7 @@ interface Mail {
   at: string;
 }
 
-/** Тестовый почтовый ящик: показывает письма, которые сервер отправил в демо-режиме (DEV_MAILBOX). */
+// тестовый ящик: письма которые сервер отправил в демо-режиме (DEV_MAILBOX)
 export default function DevMailPage() {
   const query = useQuery({ queryKey: ["dev-mail"], queryFn: () => api<Mail[]>("/dev/mail"), refetchInterval: 3000, retry: false });
   const [selected, setSelected] = useState<number | null>(null);

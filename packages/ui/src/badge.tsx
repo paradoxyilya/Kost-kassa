@@ -30,7 +30,7 @@ export function Badge({ tone = "neutral", dot, children, className }: { tone?: T
   );
 }
 
-/** Статус без плашки: точка и текст. Для плотных таблиц. */
+// статус без плашки, точка и текст. для плотных таблиц
 export function StatusDot({ tone = "neutral", children }: { tone?: Tone; children: ReactNode }) {
   return (
     <span className="inline-flex items-center gap-2 text-sm text-ink-2">

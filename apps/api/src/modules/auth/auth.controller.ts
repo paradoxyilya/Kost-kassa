@@ -13,12 +13,12 @@ import type { RequestMeta } from "./tokens.service";
 
 const COOKIE = "kassa_rt";
 const strict = { default: { limit: 10, ttl: 60_000 } };
-// Всё, что отправляет письма, — ещё строже: 5 в минуту с одного IP.
+// всё что шлёт письма - построже, 5 в минуту с IP
 const mailing = { default: { limit: 5, ttl: 60_000 } };
 
 const meta = (req: Request): RequestMeta => ({ ip: req.ip, userAgent: req.headers["user-agent"] });
 
-/** Веб хранит refresh-токен в httpOnly-cookie; мобильное приложение берёт его из тела ответа. */
+// веб держит refresh в httpOnly cookie, мобилка берёт из ответа
 function setCookie(res: Response, refreshToken: string) {
   res.cookie(COOKIE, refreshToken, {
     httpOnly: true,

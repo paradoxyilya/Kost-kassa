@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { isValidBin } from "./schemas";
 
-/** Закупки: поставщики, заказы поставщикам, приёмка, оплата. Суммы — в тиынах. */
+// закупки: поставщики, заказы, приёмка, оплата. суммы в тиынах
 
 const money = z.number({ error: "Укажите сумму" }).int().min(0, "Не может быть меньше нуля").max(100_000_000_000, "Слишком большая сумма");
 const opt = (max: number) => z.string().trim().max(max, `До ${max} символов`).nullable().optional();

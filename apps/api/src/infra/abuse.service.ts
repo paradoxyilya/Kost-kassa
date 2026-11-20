@@ -9,16 +9,14 @@ interface Window {
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
-const LOGIN_FAILS = 8; // неверных паролей подряд до блокировки
+const LOGIN_FAILS = 8; // столько неверных паролей подряд и блок
 const LOGIN_LOCK_MS = 15 * 60_000;
 
-/**
- * Защита от спама и подбора, дополняет лимиты по IP из ThrottlerGuard:
- *  • писем в сутки на весь сервер — чтобы ботнет не сжёг квоту Gmail и не увёл ящик в спам;
- *  • писем в час с одного IP — чтобы нельзя было бомбить чужие адреса кодами;
- *  • блокировка входа по паролю для адреса после серии ошибок — от распределённого перебора.
- * Счётчики в памяти процесса: при нескольких экземплярах API их нужно вынести в Redis.
- */
+// защита от спама и перебора (кроме лимитов по IP в ThrottlerGuard):
+//  - писем в сутки на весь сервер, а то боты сожгут квоту gmail и ящик уйдёт в спам
+//  - писем в час с одного IP, чтобы чужие ящики кодами не заваливали
+//  - блок входа по паролю на адрес после кучи ошибок
+// счётчики пока в памяти. если поднимать несколько api - надо переносить в redis
 @Injectable()
 export class AbuseService {
   private readonly mailPerIp = new Map<string, Window>();
@@ -42,7 +40,7 @@ export class AbuseService {
     for (const [k, v] of map) if ((v.resetAt ?? v.lockedUntil ?? 0) <= now) map.delete(k);
   }
 
-  /** Вызывается перед каждой отправкой письма с кодом. */
+  // перед каждой отправкой кода
   assertCanSendMail(ip: string | undefined) {
     const now = Date.now();
     if (this.mailTotal.resetAt <= now) this.mailTotal = { count: 0, resetAt: now + DAY };
@@ -55,7 +53,7 @@ export class AbuseService {
     this.mailTotal.count += 1;
   }
 
-  /** Перед проверкой пароля. Одинаково для существующих и несуществующих адресов — не выдаёт, есть ли аккаунт. */
+  // перед проверкой пароля. для любых адресов одинаково, чтобы не палить есть аккаунт или нет
   assertLoginAllowed(email: string) {
     const s = this.loginFails.get(email);
     if (s && s.lockedUntil > Date.now()) {

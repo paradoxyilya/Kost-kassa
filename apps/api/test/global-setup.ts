@@ -1,7 +1,7 @@
 import { execSync } from "node:child_process";
 import "./env";
 
-/** Перед тестами: миграции на тестовую базу и очистка всех таблиц. */
+// перед тестами: миграции на тестовую базу и чистим все таблицы
 export default async function globalSetup() {
   execSync("pnpm exec prisma migrate deploy", { stdio: "pipe", env: process.env });
   const { PrismaClient } = await import("@prisma/client");

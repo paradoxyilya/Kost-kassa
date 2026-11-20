@@ -14,11 +14,11 @@ export interface ModalProps {
   children: ReactNode;
   footer?: ReactNode;
   size?: "sm" | "md" | "lg";
-  /** Панель справа на всю высоту — для карточек записей. */
+  // панель справа на всю высоту, для карточек
   side?: boolean;
 }
 
-/** Модальное окно. На телефоне — лист снизу, на десктопе — по центру или панель справа. */
+// модалка. на телефоне лист снизу, на компе по центру или панель справа
 export function Modal({ open, onClose, title, description, children, footer, size = "md", side }: ModalProps) {
   const panel = useRef<HTMLDivElement>(null);
 

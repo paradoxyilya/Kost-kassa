@@ -5,23 +5,20 @@ import { setUiLocale } from "@kassa/ui";
 import { api } from "./api";
 import { useSession } from "./session";
 
-/**
- * Переводы интерфейса: русский, казахский, английский. Без внешних библиотек.
- * Язык выбирается переключателем; у вошедшего пользователя сохраняется в профиле (PATCH /auth/me/locale),
- * у гостя — в браузере. Подстановки: t("key", { n: 5 }) заменяет {n}.
- * Сообщения об ошибках, которые присылает сервер, пока на русском.
- */
+// переводы: ru, kk, en. без библиотек, сам написал.
+// язык с переключателя, у вошедшего сохраняется в профиле (PATCH /auth/me/locale), у гостя в браузере.
+// подстановки: t("key", { n: 5 }) меняет {n}. ошибки с сервера пока только по-русски
 export { LOCALES, type Locale, type I18nKey } from "@kassa/i18n";
 import { LOCALES, DICT, ru, type Locale, type I18nKey } from "@kassa/i18n";
 
-/** Формат дат и времени для языка. */
+// формат даты для языка
 export const DATE_LOCALE: Record<Locale, string> = { ru: "ru-RU", kk: "kk-KZ", en: "en-GB" };
-/** Формат дат, который браузер действительно умеет: в части браузеров нет казахских данных ICU («M11 18, Wed») — тогда русский формат. */
+// формат дат который браузер реально умеет. в некоторых браузерах нет казахского ICU ("M11 18, Wed"), тогда русский
 function dateLocaleFor(locale: Locale): string {
   const want = DATE_LOCALE[locale];
   if (locale !== "kk") return want;
   try {
-    // supportedLocalesOf может «соврать», поэтому проверяем результат: ноябрь должен выйти кириллицей («қараша»).
+    // supportedLocalesOf может наврать, так что проверяю: ноябрь должен выйти кириллицей ("қараша")
     return /[Ѐ-ӿ]/.test(new Date(2026, 10, 18).toLocaleDateString(want, { month: "long" })) ? want : "ru-RU";
   } catch {
     return "ru-RU";
@@ -44,7 +41,7 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
   const { me } = useSession();
   const [locale, setLocaleState] = useState<Locale>("ru");
 
-  // Источник: язык из профиля, иначе выбор в этом браузере, иначе русский.
+  // язык из профиля, если нет - из браузера, если нет - русский
   useEffect(() => {
     let stored: string | null = null;
     try {
@@ -92,7 +89,7 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }
 
-/** Название тарифа по коду (FREE, STANDARD, UNLIMITED) на языке интерфейса; неизвестный код — как прислал сервер. */
+// название тарифа по коду (FREE, STANDARD, UNLIMITED), неизвестный как прислал сервер
 export function usePlanName() {
   const { t } = useI18n();
   return (code: string | null | undefined, fallback: string) => {
@@ -113,12 +110,9 @@ const fill = (s: string, vars?: Vars) => {
   return s;
 };
 
-/**
- * Словарь отдельного раздела (лежит в lib/messages/*). Русский — эталон: казахский и английский
- * обязаны содержать те же ключи, иначе проект не соберётся.
- *   const useMsg = defineMessages({ ru: {...}, kk: {...}, en: {...} });
- *   const { t } = useMsg(); t("title")
- */
+// словарь раздела (лежат в lib/messages/*). русский основной, в kk и en должны быть те же ключи, иначе не соберётся.
+//   const useMsg = defineMessages({ ru: {...}, kk: {...}, en: {...} });
+//   const { t } = useMsg(); t("title")
 export function defineMessages<K extends string>(d: { ru: Record<K, string>; kk: Record<NoInfer<K>, string>; en: Record<NoInfer<K>, string> }) {
   return function useMessages() {
     const { locale, dateLocale } = useI18n();
@@ -128,7 +122,7 @@ export function defineMessages<K extends string>(d: { ru: Record<K, string>; kk:
   };
 }
 
-/** Число с подписью по правилам языка: plural(locale, n, ["товар","товара","товаров"], ["item","items"]). Казахский не склоняет. */
+// число со словом по правилам языка: plural(locale, n, ["товар","товара","товаров"], ["item","items"]). казахский не склоняет
 export function plural(locale: Locale, n: number, ru: [string, string, string], en: [string, string], kk: string) {
   if (locale === "kk") return kk;
   if (locale === "en") return n === 1 ? en[0] : en[1];
@@ -136,7 +130,7 @@ export function plural(locale: Locale, n: number, ru: [string, string, string], 
   return a > 10 && a < 20 ? ru[2] : b === 1 ? ru[0] : b >= 2 && b <= 4 ? ru[1] : ru[2];
 }
 
-/** Переключатель языка: ҚАЗ / РУС / ENG. */
+// переключатель языка ҚАЗ / РУС / ENG
 export function LanguageSwitcher({ className = "" }: { className?: string }) {
   const { locale, setLocale, t } = useI18n();
   return (

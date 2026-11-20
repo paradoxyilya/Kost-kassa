@@ -13,11 +13,9 @@ const round3 = (v: number) => Math.round(v * 1000) / 1000;
 
 const TYPE_LABEL = { RECEIPT: "Приход", WRITE_OFF: "Списание", INVENTORY: "Ревизия", TRANSFER: "Перемещение" };
 
-/**
- * Складские документы: приход, списание, ревизия. Проводятся сразу при создании —
- * остаток, средняя себестоимость и журнал движений меняются в одной транзакции с документом.
- * Строки остатков блокируются (FOR UPDATE), поэтому параллельная продажа не «потеряется» между чтением и записью.
- */
+// складские документы: приход, списание, ревизия. проводятся сразу:
+// остаток, средняя себестоимость и журнал движений меняются в той же транзакции что и документ.
+// строки остатков лочим (FOR UPDATE), иначе продажа в это же время может потеряться
 @Injectable()
 export class StockService {
   constructor(
@@ -43,7 +41,7 @@ export class StockService {
     return w;
   }
 
-  /** Товары документа (только своей компании) + текущие остатки на складе с блокировкой строк. */
+  // товары документа (только своей компании) + остатки на складе с локом строк
   private async load(auth: OrgContext, tx: Tx, warehouseId: string, ids: string[]) {
     const variants = await tx.productVariant.findMany({
       where: { id: { in: ids }, organizationId: auth.orgId, deletedAt: null, product: { deletedAt: null } },
@@ -55,7 +53,7 @@ export class StockService {
       if (!v) throw new AppError("product_not_found", "Товар из документа не найден — возможно, его удалили.", HttpStatus.UNPROCESSABLE_ENTITY);
       if (v.product.type !== "GOOD" || !v.product.trackStock) throw new AppError("validation", `«${v.product.name}» — услуга или товар без учёта остатков`, HttpStatus.BAD_REQUEST);
     }
-    // Missing balances must also participate in locking (first receipt/transfer).
+    // если остатка ещё нет (первый приход/перемещение), его тоже надо залочить
     for (const id of [...ids].sort()) await tx.stockBalance.createMany({ data: [{ organizationId: auth.orgId, warehouseId, variantId: id, quantity: 0, avgCost: 0 }], skipDuplicates: true });
     const locked = ids.length
       ? await tx.$queryRaw<{ variantId: string; quantity: Prisma.Decimal; avgCost: bigint }[]>`
@@ -101,16 +99,14 @@ export class StockService {
     return tx.stockDocument.create({ data: { ...data, organizationId: auth.orgId, type, number, status: "POSTED", postedAt: new Date(), createdById: auth.membershipId }, select: { id: true, number: true } });
   }
 
-  /** Приход: увеличивает остаток, пересчитывает среднюю себестоимость и обновляет закупочную цену товара. */
+  // приход: остаток больше, пересчёт средней себестоимости и закупочной цены
   async receipt(auth: OrgContext, input: StockReceiptInput) {
     const id = await this.prisma.$transaction((tx) => this.receiptTx(tx, auth, input), { timeout: 30_000 });
     return this.document(auth, id);
   }
 
-  /**
-   * Приход внутри чужой транзакции (приёмка заказа поставщику). Если указан поставщик —
-   * на сумму прихода растёт долг перед ним (Supplier.balance), оплата его уменьшает.
-   */
+  // приход внутри чужой транзакции (приёмка заказа). если есть поставщик -
+  // растёт долг ему (Supplier.balance), оплата его уменьшает
   async receiptTx(tx: Tx, auth: OrgContext, input: StockReceiptInput, link: { supplierId?: string; purchaseOrderId?: string } = {}): Promise<string> {
         const wh = await this.warehouse(auth, tx, input.warehouseId);
         const { balances, checkQty } = await this.load(auth, tx, wh.id, input.items.map((i) => i.variantId));
@@ -126,7 +122,7 @@ export class StockService {
         for (const it of input.items) {
           checkQty(it.variantId, it.quantity);
           const b = balances.get(it.variantId) ?? { qty: 0, avgCost: 0 };
-          // Средняя себестоимость: по положительному остатку; если остатка не было (или он в минусе) — цена прихода.
+          // средняя себестоимость по положительному остатку, если остатка не было (или минус) - берём цену прихода
           const base = Math.max(b.qty, 0);
           const avg = base > 0 ? Math.round((base * b.avgCost + it.quantity * it.unitCost) / (base + it.quantity)) : it.unitCost;
           await this.setBalance(tx, auth.orgId, wh.id, it.variantId, round3(b.qty + it.quantity), avg);
@@ -138,7 +134,7 @@ export class StockService {
         return doc.id;
   }
 
-  /** Списание: порча, бой, истёк срок. Больше, чем есть на складе, списать нельзя. */
+  // списание: порча, бой, просрочка. больше чем есть списать нельзя
   async writeOff(auth: OrgContext, input: StockWriteOffInput) {
     const id = await this.prisma.$transaction(
       async (tx) => {
@@ -171,10 +167,8 @@ export class StockService {
     return this.document(auth, id);
   }
 
-  /**
-   * Ревизия: фактический остаток = посчитанному. Учётный остаток берётся в момент проведения (с блокировкой),
-   * разница идёт излишком или недостачей по средней себестоимости. Меняются только перечисленные товары.
-   */
+  // ревизия: остаток = сколько насчитали. учётный берём в момент проведения (с локом),
+  // разница = излишек или недостача по средней себестоимости. трогаем только те товары что в списке
   async inventory(auth: OrgContext, input: StockInventoryInput) {
     const id = await this.prisma.$transaction(
       async (tx) => {

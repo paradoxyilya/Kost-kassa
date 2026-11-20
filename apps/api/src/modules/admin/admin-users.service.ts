@@ -10,7 +10,7 @@ import { PrismaService } from "../../infra/prisma.service";
 import { otpCodeHash } from "../auth/auth.service";
 import { AdminAuditService } from "./admin-audit.service";
 
-/** Пользователи всей платформы. Пароли и коды админ не видит и не задаёт — только отправляет письмо для смены пароля. */
+// юзеры всей платформы. пароли админ не видит и не ставит, может только отправить письмо на сброс
 @Injectable()
 export class AdminUsersService {
   constructor(
@@ -77,7 +77,7 @@ export class AdminUsersService {
     if (!!user.blockedAt === blocked) return { id, blocked };
     await this.prisma.$transaction(async (tx) => {
       await tx.user.update({ where: { id }, data: blocked ? { blockedAt: new Date(), blockReason: reason ?? null } : { blockedAt: null, blockReason: null } });
-      // Блокировка завершает все сессии: ни один уже выданный токен больше не обновится.
+      // при блоке рубим все сессии, старые токены больше не обновятся
       if (blocked) await tx.session.updateMany({ where: { userId: id, revokedAt: null }, data: { revokedAt: new Date() } });
       await this.audit.log(auth, blocked ? "user.block" : "user.unblock", { type: "User", id }, { changes: { email: user.email }, reason }, tx);
     });
@@ -96,10 +96,8 @@ export class AdminUsersService {
     return { id, platformRole };
   }
 
-  /**
-   * Сброс пароля: на почту пользователя уходит код, по которому он сам задаёт новый пароль на странице входа.
-   * Все текущие сессии пользователя завершаются — если аккаунт взломан, доступ теряется сразу.
-   */
+  // сброс пароля: юзеру приходит код, новый пароль он ставит сам на странице входа.
+  // все сессии рубим, вдруг аккаунт угнали
   async resetPassword(auth: AuthContext, id: string) {
     const user = await this.find(id);
     if (user.blockedAt) throw new AppError("user_blocked", "Пользователь заблокирован — сначала снимите блокировку.");

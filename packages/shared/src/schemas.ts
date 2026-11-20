@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-/** Схемы валидации — одни и те же на клиенте (формы) и на сервере (DTO). */
+// схемы валидации, одни и те же на фронте (формы) и на сервере (DTO)
 
 const email = z
   .string({ error: "Укажите почту" })
@@ -13,7 +13,7 @@ const name = (label: string) => z.string({ error: `Укажите ${label}` }).t
 const uuid = z.uuid({ error: "Некорректный идентификатор" });
 const bin = z.string({ error: "Укажите ИИН / БИН" }).trim().regex(/^\d{12}$/, "В БИН / ИИН должно быть 12 цифр");
 
-/** Контрольный разряд ИИН / БИН (алгоритм КГД): веса 1…11, при остатке 10 — веса 3…11, 1, 2. */
+// контрольная цифра ИИН/БИН (алгоритм КГД): веса 1..11, если остаток 10 - веса 3..11, 1, 2
 export function isValidBin(value: string): boolean {
   if (!/^\d{12}$/.test(value)) return false;
   const d = value.split("").map(Number);
@@ -25,7 +25,7 @@ export function isValidBin(value: string): boolean {
 
 const checkedBin = bin.refine(isValidBin, "ИИН / БИН с ошибкой: не сходится контрольная цифра");
 
-/** Телефон Казахстана → E.164 (+7XXXXXXXXXX). Принимает «8 701 …», «+7 (701) …». */
+// телефон КЗ -> +7XXXXXXXXXX. понимает "8 701 ...", "+7 (701) ..."
 export const phoneSchema = z
   .string({ error: "Укажите телефон" })
   .trim()
@@ -35,7 +35,7 @@ export const phoneSchema = z
 
 const COMMON_PASSWORDS = ["password", "qwerty", "123456", "1234567890", "qwertyuiop", "11111111", "kassa", "admin", "пароль", "йцукен", "iloveyou", "letmein", "welcome", "abc123"];
 
-/** Правила пароля: длина, буквы и цифры, не из списка популярных, не совпадает с почтой. */
+// правила пароля: длина, буквы и цифры, не из популярных, не как почта
 export const passwordSchema = z
   .string({ error: "Придумайте пароль" })
   .min(10, "Пароль — не короче 10 символов")
@@ -61,7 +61,7 @@ const captchaToken = z.string({ error: "Подтвердите, что вы не
 
 export const requestCodeSchema = z.object({ email, locale: localeSchema.optional(), captchaToken: captchaToken.optional() });
 
-/** Регистрация компании: владелец, пароль, реквизиты. Поле website — ловушка для ботов, человек его не видит. */
+// регистрация компании: владелец, пароль, реквизиты. website - ловушка для ботов, человек его не видит
 export const registerSchema = z
   .object({
     fullName: name("ФИО"),
@@ -85,13 +85,13 @@ export const registerSchema = z
 
 export const registerConfirmSchema = z.object({ email, code: otp });
 
-/** Восстановление пароля: шаг 1 — код на почту (с капчей), шаг 2 — код и новый пароль. */
+// восстановление пароля: шаг 1 код на почту (с капчей), шаг 2 код + новый пароль
 export const forgotPasswordSchema = z.object({ email, captchaToken, locale: localeSchema.optional() });
 export const resetPasswordSchema = z
   .object({ email, code: otp, password: passwordSchema })
   .refine((v) => !v.password.toLowerCase().includes(v.email.split("@")[0]!.toLowerCase()) || v.email.split("@")[0]!.length < 4, { path: ["password"], message: "Пароль не должен содержать вашу почту" });
 
-// ── Товары ──
+// товары
 
 export const barcodeSchema = z.string().trim().regex(/^[0-9A-Za-z\-]{4,32}$/, "Штрихкод — 4–32 символа: цифры, латиница, дефис");
 export const gtinSchema = z.string().trim().regex(/^\d{8,14}$/, "Штрихкод товара — от 8 до 14 цифр");
@@ -109,10 +109,8 @@ export const createProductSchema = z.object({
   minStock: z.number().min(0).max(1_000_000).optional(),
 });
 
-/**
- * Изменение карточки товара. Передаются только меняемые поля; null — очистить (штрихкод, NTIN, категория, мин. остаток).
- * Остаток здесь не меняется — для этого приход, списание или ревизия.
- */
+// правка товара. шлём только то что меняем, null = очистить (штрихкод, NTIN, категория, мин. остаток).
+// остаток тут не меняется, это приход/списание/ревизия
 export const updateProductSchema = z
   .object({
     name: createProductSchema.shape.name,
@@ -132,16 +130,16 @@ export const sampleProductsSchema =z.object({ set: z.enum(["grocery"]).default("
 
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type CreateProductInput = z.infer<typeof createProductSchema>;
-/** createAccount: true — человек подтвердил, что хочет новый аккаунт на этот адрес (иначе на незнакомый адрес вход не создаёт аккаунт). */
+// createAccount: true = человек сам подтвердил что хочет новый аккаунт на этот адрес (без этого на незнакомый адрес аккаунт не создаём)
 export const verifyCodeSchema = z.object({ email, code: otp, createAccount: z.boolean().optional() });
 export const twoFactorLoginSchema = z.object({ challengeToken: z.string().min(10), code: otp });
 export const totpCodeSchema = z.object({ code: otp });
 export const refreshSchema = z.object({ refreshToken: z.string().min(20).optional() });
 export const switchOrganizationSchema = z.object({ organizationId: uuid });
 export const passwordLoginSchema = z.object({ email, password: z.string().min(1, "Введите пароль").max(200) });
-/** Новый пароль. Если пароль уже был — нужен текущий: чужой человек с открытым приложением не сменит его. */
+// новый пароль. если пароль уже был - нужен текущий, чтобы чужой с открытым приложением не сменил
 export const setPasswordSchema = z.object({ password: passwordSchema, currentPassword: z.string().max(200).optional() });
-/** Личные данные в профиле. Почта меняется только через поддержку — по ней входят. */
+// имя и телефон. почту меняем только через поддержку, по ней же входят
 export const updateProfileSchema = z.object({
   fullName: name("ваше имя").optional(),
   phone: phoneSchema.nullable().optional(),

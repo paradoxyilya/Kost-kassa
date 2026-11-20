@@ -20,7 +20,7 @@ function startOfDay(d = new Date()) {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate());
 }
 
-/** PING по протоколу Redis (RESP) без клиентской библиотеки: только чтобы показать, жив ли сервер. */
+// PING в redis руками по протоколу, клиент ради одной проверки тащить не стал
 function pingRedis(url: string): Promise<{ ok: boolean; latencyMs?: number; error?: string }> {
   return new Promise((resolve) => {
     let u: URL;
@@ -61,7 +61,7 @@ export class AdminSystemService {
     private readonly orgs: AdminOrganizationsService,
   ) {}
 
-  /** Ключевые метрики главной страницы админ-панели. */
+  // цифры для главной админки
   async overview() {
     const today = startOfDay();
     const monthAgo = new Date(today.getTime() - 29 * DAY);
@@ -74,7 +74,7 @@ export class AdminSystemService {
       this.prisma.shift.count({ where: { status: "OPEN" } }),
       this.prisma.sale.aggregate({ where: { status: "COMPLETED", type: "SALE", completedAt: { gte: today } }, _count: true, _sum: { total: true } }),
       this.prisma.fiscalReceipt.groupBy({ by: ["status"], where: { createdAt: { gte: today } }, _count: true }),
-      // Компания «активна сегодня», если кто-то из её сотрудников входил или обновлял сессию сегодня.
+      // компания активна сегодня, если кто-то из сотрудников сегодня заходил
       this.prisma.session.findMany({ where: { createdAt: { gte: today }, organizationId: { not: null } }, distinct: ["organizationId"], select: { organizationId: true } }),
       this.prisma.$queryRaw<{ day: Date; count: bigint }[]>`SELECT date_trunc('day', "createdAt") AS day, count(*)::bigint AS count FROM "Organization" WHERE "deletedAt" IS NULL AND "createdAt" >= (${monthAgo}::timestamptz AT TIME ZONE 'UTC') GROUP BY 1 ORDER BY 1`,
       this.orgs.arr(),
@@ -115,7 +115,7 @@ export class AdminSystemService {
     };
   }
 
-  /** Состояние зависимостей: база, Redis, очереди, почта. */
+  // жива ли база, redis, очереди, почта
   async health() {
     const dbStarted = Date.now();
     let db: { ok: boolean; latencyMs?: number; error?: string };
@@ -141,7 +141,7 @@ export class AdminSystemService {
     return {
       db,
       redis,
-      // Очереди BullMQ появятся вместе с фискализацией и рассылками (этапы 4 и 6); сейчас фоновых задач нет.
+      // очередей пока нет, появятся вместе с фискализацией и рассылками
       queues: [] as { name: string; waiting: number; active: number; failed: number }[],
       queuesNote: "Очереди BullMQ ещё не подключены: фоновые задачи (отправка чеков в ОФД, SMS) появятся на этапах 4 и 6.",
       smtp: { ...smtp, from: env().MAIL_FROM, devMailbox: env().DEV_MAILBOX === "true" },
@@ -207,7 +207,7 @@ export class AdminSystemService {
     await this.audit.log(auth, "oked.delete", { type: "Oked", id: code }, { changes: { before: row } });
   }
 
-  /** Тестовое письмо — только на почту самого администратора, чтобы проверка не превращалась в рассылку. */
+  // тестовое письмо только себе, а то будет рассылка
   async testMail(auth: AuthContext) {
     const admin = await this.prisma.user.findUniqueOrThrow({ where: { id: auth.userId }, select: { email: true } });
     if (!env().SMTP_URL) throw new AppError("smtp_not_configured", "SMTP_URL не задан — письма пишутся только в лог сервера.");

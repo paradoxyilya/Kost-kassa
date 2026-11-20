@@ -12,7 +12,7 @@ export interface SupplierRow {
   contactName: string | null;
   phone: string | null;
   email: string | null;
-  /** > 0 — мы должны поставщику, < 0 — аванс у поставщика. */
+  // > 0 мы должны, < 0 аванс у поставщика
   balance: number;
   openOrders: number;
   lastOrderAt: string | null;
@@ -70,7 +70,7 @@ export const STATUS_TONE: Record<OrderStatus, "neutral" | "info" | "warn" | "ok"
 
 export const purchasingKey = ["purchasing"] as const;
 
-/** После любых изменений в закупках обновляем и склад: приёмка меняет остатки. */
+// после изменений в закупках обновляем и склад, приёмка меняет остатки
 export function useAfterPurchasing() {
   const qc = useQueryClient();
   return () => {

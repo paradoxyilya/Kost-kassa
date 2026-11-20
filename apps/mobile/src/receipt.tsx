@@ -10,7 +10,7 @@ import type { Sale } from "./types";
 
 const METHOD: Record<string, "pos.cash" | "pos.card" | "pos.kaspi"> = { CASH: "pos.cash", CARD: "pos.card", KASPI_QR: "pos.kaspi" };
 
-/** Чек в виде бумажной ленты: позиции, итоги, оплата. */
+// чек как бумажная лента: позиции, итоги, оплата
 export function ReceiptPaper({ sale }: { sale: Sale }) {
   const s = useSession();
   const m = useMsg();
@@ -56,7 +56,7 @@ export function ReceiptPaper({ sale }: { sale: Sale }) {
   );
 }
 
-/** Кнопки отправки чека покупателю. */
+// кнопки отправить чек покупателю
 export function ReceiptActions({ sale }: { sale: Sale }) {
   const s = useSession();
   const m = useMsg();

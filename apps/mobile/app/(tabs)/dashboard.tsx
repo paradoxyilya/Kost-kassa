@@ -12,7 +12,7 @@ interface Dashboard {
 }
 type Period = "today" | "week" | "month";
 
-/** Подпись оси: «1,2 млн», «350 тыс». */
+// подпись оси: "1,2 млн", "350 тыс"
 const UNITS = { ru: ["млн", "тыс"], kk: ["млн", "мың"], en: ["M", "k"] } as const;
 const short = (tiyn: number, locale: keyof typeof UNITS) => {
   const v = tiyn / 100;
@@ -38,7 +38,7 @@ export default function Overview() {
   const data = report.data;
   const series = data?.series ?? [];
   const max = Math.max(1, ...series.map((p) => Math.abs(p.current ?? 0)));
-  // На телефоне подписей не больше ~8, иначе они слипаются.
+  // на телефоне больше ~8 подписей не влезает, слипаются
   const every = Math.max(1, Math.ceil(series.length / 8));
   return (
     <Screen title={m("ov.title")} subtitle={s.me?.organization?.name} right={<IconBtn icon="refresh" label={m("common.refresh")} onPress={() => void report.reload()} />}>

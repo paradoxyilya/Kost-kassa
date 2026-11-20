@@ -1,8 +1,6 @@
-/**
- * Помощник в приложении: вопросы ИИ и, если он не помог, чат с живым оператором поддержки Kassa.
- * Ответ ИИ приходит потоком SSE, но в React Native читается целиком (пока ждём — «Помощник думает…»).
- * Пока идёт переписка с оператором, новые сообщения подтягиваются раз в 4 секунды.
- */
+// помощник: вопросы боту, а если не помог - чат с живым оператором.
+// ответ бота приходит через SSE, но RN не умеет читать поток кусками, поэтому читаем целиком (пока ждём - "Помощник думает...").
+// пока идёт чат с оператором, новые сообщения тянем раз в 4 сек
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, TextInput, View } from "react-native";
 import { router } from "expo-router";
@@ -55,7 +53,7 @@ export default function Assistant() {
     setOperator(v.operatorName);
   }, []);
 
-  // При открытии: если уже есть обращение к оператору — сразу показываем его.
+  // если уже есть обращение к оператору - сразу показываем его
   useEffect(() => {
     s.client
       .request<Status>("/assistant/status")
@@ -103,7 +101,7 @@ export default function Assistant() {
       setMessages((all) => all.filter((x) => !x.id.startsWith("u-") || x.content !== message));
       setInput(message);
       setError(e);
-      // Оператор уже подключился (например, с сайта) — переключаемся на переписку с ним.
+      // оператор уже подключился (например с сайта), переключаемся на чат с ним
       if (e instanceof ApiError && e.code === "support_active" && conversationId) apply(await s.client.request<View_>(`/assistant/conversations/${conversationId}`));
       if (e instanceof ApiError && e.code === "support_closed") setSupport("CLOSED");
     } finally {

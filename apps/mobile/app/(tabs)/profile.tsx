@@ -9,7 +9,7 @@ import { usePrefs } from "../../src/prefs";
 import { useResource } from "../../src/hooks";
 import { Badge, Btn, Card, ErrorText, List, Row, Screen, Txt, useColors } from "../../src/ui";
 
-/** Две буквы для аватара: «Айгерим Сапарова» → «АС», почта → первая буква. */
+// две буквы на аватар: "Айгерим Сапарова" -> "АС", для почты первая буква
 function initials(name: string) {
   return name
     .split(/[\s@.]+/)
@@ -25,7 +25,7 @@ export default function Profile() {
     c = useColors();
   const { prefs } = usePrefs();
   const [error, setError] = useState<unknown>(null);
-  // Есть ли ответ поддержки, который пользователь ещё не прочитал.
+  // есть ли непрочитанный ответ поддержки
   const help = useResource<{ support: { unread: number } | null }>("/assistant/status");
   useFocusEffect(
     useCallback(() => {

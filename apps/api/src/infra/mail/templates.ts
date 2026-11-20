@@ -11,7 +11,7 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&l
 const FONT = "'Onest','Segoe UI',Roboto,Helvetica,Arial,sans-serif";
 const MONO = "'JetBrains Mono','SF Mono',Consolas,Menlo,monospace";
 
-/** Общая рамка письма: тёплый фон, белый лист, линии 1px — как в интерфейсе. */
+// общая рамка письма, сделал под стиль сайта
 function layout(opts: { preheader: string; body: string; footer: string }): string {
   return `<!doctype html>
 <html lang="ru">
@@ -99,7 +99,7 @@ const REGISTER_TEXT: Record<Locale, (typeof OTP_TEXT)["ru"]> = {
   },
 };
 
-/** Письмо на уже зарегистрированный адрес при попытке регистрации — ответ формы одинаков, адрес не раскрывается. */
+// если регаются на уже занятую почту. на сайте ответ такой же, чтобы не палить адрес
 export function accountExistsMail(loginUrl: string, locale: Locale): Mail {
   const t = {
     ru: { subject: "Вы уже зарегистрированы в Kassa", title: "Аккаунт уже есть", lead: "Кто-то (возможно, вы) пытался зарегистрироваться в Kassa с этой почтой. Аккаунт на неё уже создан — просто войдите.", button: "Войти в Kassa", ignore: "Если это были не вы, ничего делать не нужно: без доступа к почте в аккаунт не попасть." },

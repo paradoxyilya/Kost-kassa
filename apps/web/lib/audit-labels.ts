@@ -1,6 +1,6 @@
 import type { Locale } from "./i18n";
 
-/** Человеческие названия действий из журнала (AuditLog.action): [русский, қазақша, English]. Неизвестный код показывается как есть. */
+// нормальные названия действий из журнала: [ru, kk, en]. неизвестный код показываем как есть
 const LABELS: Record<string, [string, string, string]> = {
   "organization.create": ["Создал компанию", "Компания құрды", "Created the company"],
   "organization.update": ["Изменил реквизиты компании", "Компания деректемелерін өзгертті", "Changed company details"],

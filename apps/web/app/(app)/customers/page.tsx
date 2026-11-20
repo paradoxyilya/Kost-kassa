@@ -39,7 +39,7 @@ type Settings = { bonusEarnBp: number; bonusMaxSpendBp: number };
 const KEY = ["customers"] as const;
 const PAGE = 20;
 const bonuses = (tiyn: number) => formatNumber(tiyn / 100);
-/** Перевод, дата, проценты и текст ошибки — на языке интерфейса. */
+// перевод, дата, проценты и ошибка на языке интерфейса
 function useCT() {
   const { t, locale, dateLocale } = useCustMsg();
   return {

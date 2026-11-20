@@ -9,10 +9,8 @@ import { receiptText } from "@kassa/shared";
 import { AppModule } from "../src/app.module";
 import { AssistantLlm, type LlmStreamParams } from "../src/modules/assistant/assistant-llm";
 
-/**
- * Модель в тестах не вызывается: фейковый поток отдаёт заготовленный ответ кусками,
- * как настоящий SDK, и запоминает запрос — чтобы проверить system prompt и историю.
- */
+// модель в тестах не дёргаем: фейковый поток отдаёт готовый ответ кусками как настоящий SDK
+// и запоминает запрос, чтобы проверить system prompt и историю
 const fakeLlm = {
   isConfigured: () => true,
   calls: [] as LlmStreamParams[],
@@ -39,11 +37,8 @@ const fakeLlm = {
 import { configure } from "../src/bootstrap";
 import { PrismaService } from "../src/infra/prisma.service";
 
-/**
- * Сквозной сценарий этапа 3: вход по коду из письма, создание компании,
- * роли и права, изоляция организаций, лимиты тарифа, 2FA.
- * Письма принимает локальный SMTP-сервер — проверяется настоящая отправка.
- */
+// большой сквозной тест: вход по коду, компания, роли и права, что компании не видят друг друга,
+// лимиты тарифа, 2FA и т.д. письма ловит локальный smtp, так что отправка настоящая
 describe("Авторизация, организации, роли и права", () => {
   let app: INestApplication;
   let prisma: PrismaService;
@@ -63,7 +58,7 @@ describe("Авторизация, организации, роли и права
   const lastMail = (to: string) => [...inbox].reverse().find((m) => (m.to as { text: string }).text.includes(to));
   const codeFrom = (mail: ParsedMail) => /\b(\d{6})\b/.exec(mail.text ?? "")![1];
 
-  /** Сдвигает ранее выданные коды в прошлое, чтобы не ждать минуту между запросами. */
+  // двигаем старые коды в прошлое, чтобы не ждать минуту между запросами
   const forgetCodes = (email: string) => prisma.otpCode.updateMany({ where: { destination: email }, data: { createdAt: new Date(Date.now() - 2 * 3_600_000) } });
 
   async function requestCode(email: string): Promise<string> {
@@ -151,10 +146,10 @@ describe("Авторизация, организации, роли и права
 
     it("не создаёт аккаунт на незнакомую почту без явного согласия", async () => {
       const code = await requestCode(email);
-      // Неверный код на незнакомый адрес — обычная ошибка кода: по ответу нельзя узнать, есть ли аккаунт.
+      // неверный код на незнакомый адрес - обычная ошибка, по ответу не понять есть аккаунт или нет
       const wrong = code === "000000" ? "111111" : "000000";
       expect((await http().post("/auth/verify-code").send({ email, code: wrong }).expect(400)).body.code).toBe("code_invalid");
-      // Верный код — «аккаунта нет», код не сгорает, пользователь не создан.
+      // верный код - "аккаунта нет", код не сгорел, юзер не создался
       expect((await http().post("/auth/verify-code").send({ email, code }).expect(404)).body.code).toBe("account_not_found");
       expect(await prisma.user.findUnique({ where: { email } })).toBeNull();
       const row = await prisma.otpCode.findFirstOrThrow({ where: { destination: email }, orderBy: { createdAt: "desc" } });
@@ -293,7 +288,7 @@ describe("Авторизация, организации, роли и права
       const staff = await as(other.token).get("/staff").expect(200);
       expect(staff.body.map((s: any) => s.user.email)).toEqual(["boss@almaty-service.kz"]);
 
-      // Чужие идентификаторы: роль, сотрудник и филиал компании «Достык».
+      // чужие id: роль, сотрудник и филиал компании "Достык"
       const foreignRole = cashierRoleId;
       const foreignBranch = (await as(owner.token).get("/branches")).body[0].id;
       const foreignMember = (await as(owner.token).get("/staff")).body[0].id;
@@ -304,7 +299,7 @@ describe("Авторизация, организации, роли и права
       expect(invite.body.code).toBe("not_found");
       expect((await as(other.token).get("/audit-log")).body.items.every((i: any) => i.action !== "staff.invite")).toBe(true);
 
-      // Токен привязан к своей организации: переключиться на чужую нельзя.
+      // токен привязан к своей компании, на чужую не переключиться
       await as(other.token).post("/auth/switch-organization", { organizationId: owner.me.organization.id }).expect(404);
     });
   });
@@ -435,7 +430,7 @@ describe("Авторизация, организации, роли и права
 
       it("меняет пароль по коду, закрывает старые сессии и сразу входит", async () => {
         const old = await http().post("/auth/password").send({ email: form.email, password: form.password });
-        // Пароль мог быть заблокирован предыдущим тестом подбора — сброс пароля снимает блокировку.
+        // пароль мог залочить тест на перебор, сброс пароля лок снимает
         const oldToken = old.status === 200 ? (old.body.accessToken as string) : null;
 
         await http().post("/auth/password/forgot").send({ email: form.email, captchaToken: "test-captcha-ok" }).expect(200);
@@ -545,7 +540,7 @@ describe("Авторизация, организации, роли и права
       await as(token).delete(`/products/${soda.id}`).expect(204);
       expect((await as(token).get("/products")).body.find((p: any) => p.id === soda.id)).toBeUndefined();
       await as(token).patch(`/products/${soda.id}`, { name: "Воскрешение" }).expect(404);
-      // штрихкод освободился — можно завести новый товар с ним
+      // штрихкод освободился, можно завести новый товар с ним
       await as(token).post("/products", { name: "Газировка новая", barcode: soda.barcode, price: 25000 }).expect(201);
       expect(await prisma.stockMovement.count({ where: { organizationId: orgId, variantId: soda.id } })).toBe(2);
     });
@@ -661,7 +656,7 @@ describe("Авторизация, организации, роли и права
       const sale = (await as(token).get(`/pos/sales/${last.id}`)).body;
       expect(sale.bonusSpent).toBe(14500);
       const r = (await as(token).post(`/pos/sales/${sale.id}/refund`, { id: uuid(), registerId, items: [{ saleItemId: sale.items[0].id, quantity: 10 }], method: "CARD" }).expect(201)).body;
-      // деньгами — только оплаченное деньгами; бонусы — бонусами
+      // деньгами возвращаем только то что платили деньгами, бонусы бонусами
       expect(r).toMatchObject({ total: 290000, bonusSpent: 14500, bonusEarned: 13700, payments: [{ method: "CARD", amount: 275500 }] });
       expect((await as(token).get(`/customers/${customerId}`)).body).toMatchObject({ bonusBalance: 14500, totalSpent: 290000 });
     });
@@ -737,7 +732,7 @@ describe("Авторизация, организации, роли и права
       await as(token).put(`/purchasing/orders/${orderId}`, { supplierId, items: [{ variantId: milk.id, quantity: 1, unitCost: 1 }] }).expect(409);
       await as(token).post(`/purchasing/orders/${orderId}/cancel`).expect(409);
 
-      // рис пришёл дороже — себестоимость приёмки своя
+      // рис пришёл дороже, у приёмки своя себестоимость
       const p2 = (await as(token).post(`/purchasing/orders/${orderId}/receive`, { items: [{ orderItemId: milkLine.id, quantity: 4 }, { orderItemId: riceLine.id, quantity: 5, unitCost: 62000 }] }).expect(201)).body;
       expect(p2).toMatchObject({ status: "RECEIVED", receivedAmount: 450000 + 5 * 62000 });
       expect(await stockOf(rice.id)).toBe(35);
@@ -758,7 +753,7 @@ describe("Авторизация, организации, роли и права
       expect((await as(token).get(`/purchasing/orders/${orderId}`)).body.paidAmount).toBe(500000);
       const acc = (await as(token).get("/purchasing/accounts")).body.find((a: any) => a.id === cashAccount);
       expect(acc.balance).toBe(-500000);
-      // аванс без заказа — долг уходит в минус
+      // аванс без заказа, долг уходит в минус
       expect((await as(token).post(`/purchasing/suppliers/${supplierId}/payments`, { amount: 300000, accountId: cashAccount }).expect(201)).body.balance).toBe(-40000);
       expect((await as(token).delete(`/purchasing/suppliers/${supplierId}`).expect(409)).body.code).toBe("supplier_has_balance");
     });
@@ -805,7 +800,7 @@ describe("Авторизация, организации, роли и права
       expect(doc).toMatchObject({ type: "RECEIPT", number: "00001", supplier: "ТОО «Молочный двор»", totalCost: 10 * 46000 + 5 * 56000, status: "POSTED" });
       expect(doc.items).toHaveLength(2);
       const m = await stockOf(milk.id);
-      // (20 × 430 + 10 × 460) / 30 = 440 ₸ — средняя; закупочная цена товара = последняя
+      // (20 × 430 + 10 × 460) / 30 = 440 ₸ средняя, а закупочная = последняя
       expect(m).toMatchObject({ stock: 30, cost: 46000 });
       const bal = await prisma.stockBalance.findFirstOrThrow({ where: { variantId: milk.id } });
       expect(Number(bal.avgCost)).toBe(44000);
@@ -893,10 +888,10 @@ describe("Авторизация, организации, роли и права
       const id = uuid();
       const body = { id, registerId, items: [{ variantId: water.id, quantity: 2 }, { variantId: bread.id, quantity: 3 }], payments: [{ method: "CASH", amount: 1 }], cashReceived: 200000 };
       const sale = (await as(token).post("/pos/sales", body).expect(201)).body;
-      // 2 × 290 + 3 × 180 = 1 120 ₸; клиентская сумма оплаты не важна — сервер считает сам
+      // 2 × 290 + 3 × 180 = 1 120 ₸; что прислал клиент не важно, сервер считает сам
       expect(sale).toMatchObject({ number: "000001", total: 112000, change: 88000, payments: [{ method: "CASH", amount: 112000 }], fiscal: { status: "SENT" } });
       expect(sale.fiscal.fiscalSign).toMatch(/^\d{10}$/);
-      // Повтор того же чека (обрыв связи) не создаёт второй
+      // тот же чек повторно (связь отвалилась) - второй не создаётся
       expect((await as(token).post("/pos/sales", body).expect(201)).body.number).toBe("000001");
       expect(await prisma.sale.count({ where: { organizationId: orgId } })).toBe(1);
 
@@ -971,7 +966,7 @@ describe("Авторизация, организации, роли и права
       expect(all.items[0]).toMatchObject({ number: "000002", type: "SALE", methods: expect.arrayContaining(["CASH", "CARD"]), positions: 1 });
       expect((await as(token).get("/pos/sales?q=1").expect(200)).body.items.map((s: any) => s.number)).toEqual(["000001"]);
       expect((await as(token).get(`/pos/sales?q=${encodeURIComponent("хлеб")}`).expect(200)).body.total).toBe(1);
-      // Регистр русских букв не важен и в номенклатуре (база с LC_CTYPE=C — см. миграцию cyrillic_search)
+      // регистр русских букв тоже не важен (база с LC_CTYPE=C, см. миграцию cyrillic_search)
       expect((await as(token).get(`/products?q=${encodeURIComponent("ХЛЕБ")}`).expect(200)).body.map((p: any) => p.name)).toEqual(["Хлеб пшеничный"]);
       expect((await as(token).get("/pos/sales?type=REFUND").expect(200)).body.total).toBe(0);
     });
@@ -999,10 +994,10 @@ describe("Авторизация, организации, роли и права
       expect(after.refunds.map((r: any) => r.total)).toEqual([29000, 29000 + 54000]);
       expect((await as(token).post(`/pos/sales/${first.id}/refund`, { id: uuid(), registerId, items: [{ saleItemId: breadLine.id, quantity: 1 }], method: "CASH" }).expect(422)).body.message).toContain("уже полностью возвращён");
 
-      // Возврат по возврату невозможен
+      // возврат по возврату нельзя
       await as(token).post(`/pos/sales/${r1.id}/refund`, { id: uuid(), registerId, items: [{ saleItemId: waterLine.id, quantity: 1 }], method: "CASH" }).expect(404);
 
-      // Товар вернулся на склад
+      // товар вернулся на склад
       const list = (await as(token).get("/products")).body;
       expect(list.find((p: any) => p.id === water.id).stock).toBe(47);
       expect(list.find((p: any) => p.id === bread.id).stock).toBe(25);
@@ -1423,7 +1418,7 @@ describe("Авторизация, организации, роли и права
       expect(events.filter((e) => e.event === "delta").map((e) => e.data.text).join("")).toBe("Чтобы закрыть смену, откройте «Открыть кассу».");
 
       const call = fakeLlm.calls[0]!;
-      // По умолчанию — бесплатный Gemini: параметры, которые понимает только Claude, не отправляются.
+      // по умолчанию бесплатный Gemini, параметры только для Claude ему не шлём
       expect(call.model).toBe("gemini-flash-lite-latest");
       expect(call.output_config).toBeUndefined();
       expect((call as { fallbacks?: unknown }).fallbacks).toBeUndefined();
@@ -1460,7 +1455,7 @@ describe("Авторизация, организации, роли и права
       const settings = (await prisma.systemSetting.findUnique({ where: { key: "system" } }))?.value as object | undefined;
       const s = { ...(settings ?? {}), assistant: { enabled: true, provider: "anthropic", model: "claude-sonnet-5-5", fallbackModel: "", baseUrl: "", effort: "medium", maxTokens: 1000, dailyLimitPerUser: 3, instructions: "Отвечай очень коротко." } };
       await prisma.systemSetting.upsert({ where: { key: "system" }, create: { key: "system", value: s }, update: { value: s } });
-      await new Promise((r) => setTimeout(r, 10_100)); // кэш настроек — 10 секунд
+      await new Promise((r) => setTimeout(r, 10_100)); // кэш настроек 10 сек
       const status = (await as(user.token).get("/assistant/status").expect(200)).body;
       expect(status).toMatchObject({ enabled: true, remainingToday: 0, dailyLimit: 3 });
       expect((await as(user.token).post("/assistant/chat", { message: "Четвёртый" }).expect(429)).body.code).toBe("assistant_daily_limit");
@@ -1488,10 +1483,10 @@ describe("Авторизация, организации, роли и права
       const failed = (await as(admin).get("/admin/assistant/conversations?q=Ещё вопрос").expect(200)).body.items[0];
       expect(failed.errors).toBe(1);
       const stats = (await as(admin).get("/admin/assistant/stats").expect(200)).body;
-      // 3 вопроса владельца + 1 постороннего; попытка влезть в чужой диалог отклонена до сохранения.
+      // 3 вопроса владельца + 1 чужого, попытку залезть в чужой диалог отбили до сохранения
       expect(stats).toMatchObject({ configured: true, questionsToday: 4, usersToday: 2 });
       expect(stats.tokensToday.cacheRead).toBeGreaterThan(0);
-      await as(user.token).get("/admin/assistant/stats").expect(200); // токен выдан до снятия роли — роль проверяется по базе
+      await as(user.token).get("/admin/assistant/stats").expect(200); // токен выдан до снятия роли, но роль смотрим в базе
       await prisma.user.update({ where: { email: "cashier-help@shop.kz" }, data: { platformRole: null } });
       await as(admin).get("/admin/assistant/stats").expect(403);
     });
@@ -1518,7 +1513,7 @@ describe("Авторизация, организации, роли и права
       expect(view).toMatchObject({ id: convId, supportStatus: "WAITING", operatorName: null });
       expect(view.messages.map((m: any) => [m.role, m.support])).toEqual([["USER", false], ["ASSISTANT", false], ["USER", true]]);
       expect((await as(user.token).get("/assistant/status")).body.support).toEqual({ conversationId: convId, status: "WAITING", unread: 0 });
-      // Пока отвечает оператор, ИИ в этот диалог не вмешивается.
+      // пока отвечает оператор, бот в диалог не лезет
       expect((await as(user.token).post("/assistant/chat", { conversationId: convId, message: "Ещё" }).expect(409)).body.code).toBe("support_active");
     });
 
@@ -1529,7 +1524,7 @@ describe("Авторизация, организации, роли и права
       expect(counts.waiting).toBeGreaterThanOrEqual(1);
       const list = (await as(operator).get("/admin/support?q=needs-help").expect(200)).body;
       expect(list.items[0]).toMatchObject({ id: convId, supportStatus: "WAITING", unread: 1, organization: { name: "Магазин с вопросом" }, lastMessage: { role: "USER", content: "ИИ не помог, принтер молчит" } });
-      // Оператор видит и переписку с ИИ — не нужно переспрашивать.
+      // оператор видит и переписку с ботом
       const details = (await as(operator).get(`/admin/support/${convId}`).expect(200)).body;
       expect(details.messages.map((m: any) => m.role)).toEqual(["USER", "ASSISTANT", "USER"]);
       expect((await as(operator).get("/admin/support?q=needs-help")).body.items[0].unread).toBe(0);
@@ -1543,7 +1538,7 @@ describe("Авторизация, организации, роли и права
       const view = (await as(user.token).get(`/assistant/conversations/${convId}`).expect(200)).body;
       expect(view).toMatchObject({ supportStatus: "OPEN", operatorName: "Айгерим" });
       expect((await as(user.token).get("/assistant/status")).body.support.unread).toBe(0);
-      // Ответ пользователя — без ИИ и без траты дневного лимита вопросов.
+      // ответ юзера идёт без бота и лимит не тратит
       const before = (await as(user.token).get("/assistant/status")).body.remainingToday;
       await as(user.token).post(`/assistant/support/${convId}/messages`, { message: "Заработало, спасибо!" }).expect(200);
       expect((await as(user.token).get("/assistant/status")).body.remainingToday).toBe(before);
@@ -1555,10 +1550,10 @@ describe("Авторизация, организации, роли и права
       expect((await as(user.token).get("/assistant/status")).body.support).toBeNull();
       expect((await as(user.token).post(`/assistant/support/${convId}/messages`, { message: "Ещё вопрос" }).expect(409)).body.code).toBe("support_closed");
       expect((await as(operator).get("/admin/support?status=CLOSED&q=needs-help")).body.items[0].id).toBe(convId);
-      // Повторный вызов открывает то же обращение заново.
+      // позвал ещё раз - то же обращение открылось заново
       expect((await as(user.token).post("/assistant/support", { conversationId: convId }).expect(200)).body.supportStatus).toBe("WAITING");
       expect((await as(operator).post(`/admin/support/${convId}/close`).expect(200)).body.supportStatus).toBe("CLOSED");
-      // Новый вопрос сразу оператору, без ИИ, — отдельное обращение.
+      // новый вопрос сразу оператору, без бота, это отдельное обращение
       const fresh = (await as(stranger).post("/assistant/support", { message: "Как сменить тариф?" }).expect(200)).body;
       expect(fresh).toMatchObject({ title: "Как сменить тариф?", supportStatus: "WAITING" });
       expect((await as(operator).get(`/admin/support/${fresh.id}`).expect(200)).body.messages.map((m: any) => m.role)).toEqual(["USER"]);
@@ -1606,7 +1601,7 @@ describe("Авторизация, организации, роли и права
       const wrong = await as(here.body.accessToken).post("/auth/set-password", { password: "новый-надёжный-пароль-2027", currentPassword: "не-тот-пароль" }).expect(400);
       expect(wrong.body.code).toBe("current_password_invalid");
       await as(here.body.accessToken).post("/auth/set-password", { password: "новый-надёжный-пароль-2027", currentPassword: "длинный-надёжный-пароль-2026" }).expect(200);
-      // Эта сессия живёт, другая закрыта.
+      // эта сессия живая, другая закрыта
       await http().post("/auth/refresh").send({ refreshToken: here.body.refreshToken }).expect(200);
       await http().post("/auth/refresh").send({ refreshToken: other.body.refreshToken }).expect(401);
       await http().post("/auth/password").send({ email, password: "длинный-надёжный-пароль-2026" }).expect(401);

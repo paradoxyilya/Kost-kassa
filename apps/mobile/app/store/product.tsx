@@ -1,8 +1,5 @@
-/**
- * Новый товар или правка карточки (?id=). Как форма товара на сайте: штрихкод сканером или руками,
- * поиск карточки в Национальном каталоге (НКТ), цены, категория, минимальный остаток, удаление.
- * Остаток при правке не меняется — для этого приход, списание или ревизия.
- */
+// новый товар или правка (?id=). штрихкод сканером или руками, поиск в НКТ, цены, категория, мин. остаток, удаление.
+// остаток тут не меняется, для этого приход/списание/ревизия
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
@@ -30,7 +27,7 @@ const fromProduct = (p: StockProduct): Form => ({
   minStock: p.min ? String(p.min).replace(".", ",") : "",
 });
 
-/** Назад к складу; если экран открыт по ссылке без истории — на вкладку «Склад». */
+// назад на склад. если открыли по ссылке и истории нет - просто на вкладку склада
 const leave = () => (router.canGoBack() ? router.back() : router.replace("/stock"));
 
 export default function ProductForm() {
@@ -135,7 +132,7 @@ function FormBody({ product, categories, back, title }: { product?: StockProduct
           minStock: number("minStock") ?? null,
         });
         if (!parsed.success) return issues(parsed.error.issues);
-        // Отправляем только изменённые поля — как на сайте.
+        // шлём только то что поменяли
         const was = fromProduct(product!);
         const old: Record<string, unknown> = { name: was.name, barcode: was.barcode || null, ntin: was.ntin || null, unit: was.unit, category: was.category || null, price: product!.price, purchasePrice: product!.cost ?? 0, minStock: product!.min || null };
         body = Object.fromEntries(Object.entries(parsed.data).filter(([k, v]) => v !== old[k] && !(k === "purchasePrice" && product!.cost === null && v === 0)));

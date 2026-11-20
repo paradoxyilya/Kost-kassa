@@ -41,7 +41,7 @@ export class RolesController {
       orderBy: [{ isSystem: "desc" }, { createdAt: "asc" }],
       select: { id: true, name: true, isSystem: true, permissions: true, _count: { select: { memberships: { where: { deletedAt: null } } } } },
     });
-    // Системные роли создаются одним запросом с одинаковым createdAt — их порядок задаём явно, как в SYSTEM_ROLES.
+    // системные роли создаются одним запросом с одним createdAt, поэтому порядок задаю руками как в SYSTEM_ROLES
     const rank = (r: { isSystem: boolean; name: string }) => (r.isSystem ? SYSTEM_ROLE_ORDER.get(r.name) ?? SYSTEM_ROLES.length : SYSTEM_ROLES.length + 1);
     return roles
       .map((r, i) => ({ r, i }))
@@ -83,7 +83,7 @@ export class RolesController {
     if (!role) throw notFound("Роль");
     if (role.isSystem) throw new AppError("system_role", "Системную роль удалить нельзя. Можно изменить её права.");
     if (role._count.memberships > 0) throw new AppError("role_in_use", `Эта роль назначена сотрудникам: ${role._count.memberships}. Сначала переведите их на другую роль.`);
-    // Имя освобождается, чтобы роль с таким названием можно было создать заново.
+    // освобождаем имя, чтобы можно было создать роль с таким же названием
     await db.role.update({ where: { id }, data: { deletedAt: new Date(), name: `${role.name} (удалена ${Date.now()})` } });
     await this.audit.log(auth, "role.delete", { type: "Role", id }, { name: role.name });
   }

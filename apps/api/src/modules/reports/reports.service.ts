@@ -8,13 +8,11 @@ import { PrismaService } from "../../infra/prisma.service";
 const DAY = 86_400_000;
 const n = (v: unknown) => Number(v ?? 0);
 
-/** Смещение часового пояса в минутах (Asia/Almaty → 300) на заданный момент. */
-/**
- * Дата для сырого SQL. Колонки Prisma DateTime — `timestamp` без пояса, в них лежит UTC. Параметр-Date
- * Postgres получает как timestamptz и при сравнении переводит в пояс сессии сервера БД: если сервер
- * не в UTC (Windows-установка в Алматы), граница дня съезжает на 5 часов и ночные продажи выпадают
- * из «сегодня». Явный перевод в UTC убирает зависимость от настроек сервера.
- */
+// сдвиг часового пояса в минутах (Asia/Almaty -> 300) на момент
+// дата для сырого sql. долго ловил этот баг: DateTime в призме это timestamp без пояса, внутри UTC,
+// а Date постгрес получает как timestamptz и сравнивает в поясе сервера. если сервер не в UTC
+// (у меня винда в Алматы), граница дня едет на 5 часов и ночные продажи пропадают из "сегодня".
+// поэтому явно перевожу в UTC
 export const utc = (d: Date) => Prisma.sql`(${d}::timestamptz AT TIME ZONE 'UTC')`;
 
 export function tzOffsetMinutes(timeZone: string, at = new Date()): number {
@@ -27,13 +25,11 @@ export function tzOffsetMinutes(timeZone: string, at = new Date()): number {
   }
 }
 
-/**
- * Границы периода в местном времени компании. Сравнение — с таким же отрезком перед ним:
- * «сегодня до текущего часа» ↔ «вчера до того же часа», неделя ↔ прошлые 7 дней, месяц ↔ прошлые 30 дней.
- */
+// границы периода по местному времени компании, и такой же кусок перед ним для сравнения:
+// "сегодня до этого часа" vs "вчера до того же часа", неделя vs прошлые 7 дней, месяц vs прошлые 30
 export function periodRange(period: DashboardInput["period"], offsetMin: number, now = new Date()) {
   const local = now.getTime() + offsetMin * 60_000;
-  const midnight = Math.floor(local / DAY) * DAY - offsetMin * 60_000; // полночь сегодня по местному, в UTC
+  const midnight = Math.floor(local / DAY) * DAY - offsetMin * 60_000; // полночь по местному, но в UTC
   const days = period === "today" ? 1 : period === "week" ? 7 : 30;
   const from = new Date(midnight - (days - 1) * DAY);
   const to = now;
@@ -61,7 +57,7 @@ export class ReportsService {
     const prev = where(r.prevFrom, r.prevTo);
     const local = Prisma.sql`(s."completedAt" + make_interval(mins => ${offset}::int))`;
 
-    // Возвраты вычитаются из выручки, себестоимости, количества товара и оплат; чеками считаются только продажи.
+    // возвраты вычитаем из выручки, себестоимости, кол-ва и оплат. чеками считаем только продажи
     const sg = Prisma.sql`(CASE WHEN s.type = 'REFUND' THEN -1 ELSE 1 END)`;
     const kpi = (w: Prisma.Sql) =>
       this.prisma.$queryRaw<{ revenue: bigint | null; receipts: bigint; cost: bigint | null; discount: bigint | null; refunds: bigint | null; refundCount: bigint }[]>`
@@ -106,7 +102,7 @@ export class ReportsService {
     const margin = revenue - n(k?.cost);
     const prevMargin = prevRevenue - n(p?.cost);
 
-    // Подписи и сопоставление точек «сейчас» и «до этого».
+    // подписи и какие точки "сейчас" с какими "до" сравнивать
     const fmtDay = (d: Date) => d.toLocaleDateString("ru-RU", { day: "numeric", month: "short", timeZone: "UTC" });
     const dayKey = (v: number | Date) => (v instanceof Date ? v.toISOString().slice(0, 10) : String(v));
     const curMap = new Map(curSeries.map((x) => [dayKey(x.k), n(x.revenue)]));
@@ -130,7 +126,7 @@ export class ReportsService {
       kpis: {
         revenue: { value: revenue, previous: prevRevenue },
         receipts: { value: receipts, previous: prevReceipts },
-        // Средний чек — по продажам, без учёта возвратов.
+        // средний чек только по продажам, возвраты не учитываем
         avg: { value: receipts ? Math.round((revenue + n(k?.refunds)) / receipts) : 0, previous: prevReceipts ? Math.round((prevRevenue + n(p?.refunds)) / prevReceipts) : 0 },
         discount: n(k?.discount),
         refunds: { value: n(k?.refunds), count: n(k?.refundCount) },

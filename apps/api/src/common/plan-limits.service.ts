@@ -11,12 +11,12 @@ const LIMIT_TEXT: Record<Resource, (n: number, plan: string) => string> = {
   branches: (n, p) => `На тарифе «${p}» доступно филиалов: ${n}. Перейдите на тариф выше, чтобы открыть ещё.`,
 };
 
-/** Тарифы и их лимиты. Проверяются только здесь, на сервере. */
+// тарифы и лимиты, проверяем только тут на сервере
 @Injectable()
 export class PlanLimitsService implements OnModuleInit {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** Справочник тарифов в базе всегда соответствует определениям из @kassa/shared. */
+  // при старте подтягиваю тарифы в базе под то что в shared
   async onModuleInit() {
     for (const [i, p] of PLANS.entries()) {
       const data = { name: p.name, priceMonthly: BigInt(p.priceMonthly), maxEmployees: p.maxEmployees, maxRegisters: p.maxRegisters, maxBranches: p.maxBranches, features: Object.fromEntries(p.features.map((f) => [f, true])), sortOrder: i };
@@ -28,7 +28,7 @@ export class PlanLimitsService implements OnModuleInit {
     return new Date(from.getTime() + TRIAL_DAYS * 86_400_000);
   }
 
-  /** Действующий тариф: после окончания пробного периода или подписки — бесплатный. */
+  // если пробный или подписка кончились - считаем бесплатным
   async effective(orgId: string): Promise<{ plan: PlanDefinition; status: string; trialEndsAt: Date | null; trialDaysLeft: number | null }> {
     const sub = await this.prisma.subscription.findUnique({ where: { organizationId: orgId }, include: { plan: true } });
     const free = PLANS[0];

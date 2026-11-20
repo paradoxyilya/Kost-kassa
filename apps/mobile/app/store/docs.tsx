@@ -1,7 +1,5 @@
-/**
- * Журнал складских документов одного типа (?type=RECEIPT|WRITE_OFF|INVENTORY|TRANSFER) и просмотр документа.
- * Кнопка внизу создаёт новый: ревизия — экран со сканером, остальные — /store/editor.
- */
+// журнал складских документов одного типа (?type=RECEIPT|WRITE_OFF|INVENTORY|TRANSFER) + просмотр.
+// кнопка внизу создаёт новый: ревизия - отдельный экран со сканером, остальное - /store/editor
 import { useState } from "react";
 import { View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";

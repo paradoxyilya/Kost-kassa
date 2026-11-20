@@ -1,7 +1,5 @@
-/**
- * Каталог прав. Код права — «модуль.сущность.действие».
- * Сервер проверяет права всегда; клиент по этому же списку скрывает недоступное.
- */
+// все права. код = "модуль.сущность.действие".
+// сервер проверяет всегда, фронт по этому же списку прячет что нельзя
 export const PERMISSION_GROUPS = [
   {
     key: "pos",
@@ -114,7 +112,7 @@ export const ALL_PERMISSIONS: PermissionCode[] = PERMISSION_GROUPS.flatMap((g) =
 
 const except = (...deny: PermissionCode[]) => ALL_PERMISSIONS.filter((p) => !deny.includes(p));
 
-/** Системные роли, которые создаются вместе с организацией. Владелец получает все права всегда. */
+// системные роли, создаются вместе с компанией. владелец всегда может всё
 export const SYSTEM_ROLES: { key: string; name: string; permissions: PermissionCode[] }[] = [
   { key: "owner", name: "Владелец", permissions: ALL_PERMISSIONS },
   { key: "admin", name: "Администратор", permissions: except("settings.billing.manage", "staff.role.manage") },

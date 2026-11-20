@@ -1,6 +1,6 @@
 import { defineMessages } from "../i18n";
 
-/** Меню и рамка кабинета, общие слова разделов. */
+// меню, рамка кабинета и общие слова
 export const useShellMsg = defineMessages({
   ru: {
     "group.work": "Работа",

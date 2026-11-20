@@ -1,9 +1,9 @@
 import { Injectable, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
 import { Prisma, PrismaClient } from "@prisma/client";
 
-/** Модели арендатора — все, у которых есть поле organizationId. */
+// модели компаний, т.е. у кого есть organizationId
 const TENANT_MODELS = new Set(Prisma.dmmf.datamodel.models.filter((m) => m.fields.some((f) => f.name === "organizationId")).map((m) => m.name));
-// Session хранит выбранную организацию, но принадлежит пользователю, а не организации.
+// Session хранит выбранную компанию, но она юзера, а не компании
 TENANT_MODELS.delete("Session");
 
 const WHERE_OPS = new Set(["findUnique", "findUniqueOrThrow", "findFirst", "findFirstOrThrow", "findMany", "count", "aggregate", "groupBy", "update", "updateMany", "updateManyAndReturn", "delete", "deleteMany"]);
@@ -45,11 +45,8 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
     await this.$disconnect();
   }
 
-  /**
-   * Клиент, ограниченный одной организацией: organizationId автоматически
-   * добавляется в условия чтения и изменения и в создаваемые записи.
-   * Доменные сервисы работают только через него.
-   */
+  // клиент под одну компанию: organizationId сам подставляется в where и в create.
+  // в сервисах работаем только через него, чтобы случайно не залезть в чужую компанию
   forOrg(organizationId: string) {
     return this.$extends(tenantExtension(organizationId));
   }

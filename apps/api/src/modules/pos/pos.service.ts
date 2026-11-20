@@ -14,7 +14,7 @@ type Tx = Prisma.TransactionClient;
 const METHODS: PosPaymentMethod[] = ["CASH", "CARD", "KASPI_QR"];
 const n = (v: bigint | number | Prisma.Decimal | null | undefined) => Number(v ?? 0);
 
-/** Следующий номер из счётчика организации (атомарно, без гонок). */
+// следующий номер из счётчика, атомарно
 export async function nextNumber(tx: Tx, organizationId: string, key: string): Promise<number> {
   const [row] = await tx.$queryRaw<{ value: number }[]>`
     INSERT INTO "NumberSequence" ("organizationId", "key", "value") VALUES (${organizationId}::uuid, ${key}, 1)
@@ -23,7 +23,7 @@ export async function nextNumber(tx: Tx, organizationId: string, key: string): P
   return row!.value;
 }
 
-/** Ставка НДС строки: только для плательщика НДС; у товара может быть своя ставка или освобождение. */
+// НДС строки: только если компания плательщик, у товара может быть своя ставка или без НДС
 function vatRate(org: { isVatPayer: boolean; vatRateBp: number }, product: { vatMode: string; vatRateBp: number | null }): number {
   if (!org.isVatPayer || product.vatMode === "EXEMPT") return 0;
   return product.vatMode === "CUSTOM" ? (product.vatRateBp ?? org.vatRateBp) : org.vatRateBp;
@@ -44,16 +44,16 @@ export class PosService {
     return auth.allBranches ? {} : { branchId: { in: auth.branchIds } };
   }
 
-  /** Касса компании, доступная сотруднику (по его филиалам). */
+  // касса компании, к которой у сотрудника есть доступ
   private async register(auth: OrgContext, registerId: string, db: Tx | PrismaService = this.prisma) {
     const reg = await db.cashRegister.findFirst({ where: { id: registerId, organizationId: auth.orgId, deletedAt: null, isActive: true, ...this.branchFilter(auth) } });
     if (!reg) throw notFound("Касса");
     return reg;
   }
 
-  // ───────────── Кассы и смены ─────────────
+  // ---------- кассы и смены ----------
 
-  /** Кассы, доступные сотруднику, с открытой сменой и её итогами. */
+  // кассы сотрудника + открытая смена и её итоги
   async registers(auth: OrgContext) {
     const regs = await this.prisma.cashRegister.findMany({
       where: { organizationId: auth.orgId, deletedAt: null, isActive: true, ...this.branchFilter(auth) },
@@ -83,7 +83,7 @@ export class PosService {
     };
   }
 
-  /** X-отчёт: итоги смены по базе. */
+  // X-отчёт
   private async totals(db: Tx | PrismaService, shiftId: string, openingCash: number): Promise<ShiftTotals> {
     const [sales, refunds, payments, refundPayments, ops] = await Promise.all([
       db.sale.aggregate({ where: { shiftId, status: "COMPLETED", type: "SALE" }, _count: true, _sum: { total: true, vatTotal: true, discountTotal: true, changeAmount: true } }),
@@ -120,7 +120,7 @@ export class PosService {
   async openShift(auth: OrgContext, input: OpenShiftInput) {
     const shiftId = await this.prisma.$transaction(async (tx) => {
       const reg = await this.register(auth, input.registerId, tx);
-      // Блокируем кассу: две одновременные попытки открыть смену не создадут две смены.
+      // лочим кассу, чтобы два одновременных открытия не сделали две смены
       await tx.$queryRaw`SELECT id FROM "CashRegister" WHERE id = ${reg.id}::uuid FOR UPDATE`;
       const open = await tx.shift.findFirst({ where: { registerId: reg.id, status: "OPEN" }, select: { id: true } });
       if (open) throw new AppError("shift_already_open", "Смена на этой кассе уже открыта.", HttpStatus.CONFLICT, { shiftId: open.id });
@@ -132,11 +132,11 @@ export class PosService {
     return this.shiftView(auth, shiftId);
   }
 
-  /** Открытая смена, к которой у сотрудника есть доступ. */
+  // открытая смена, если у сотрудника есть доступ
   private async openShiftFor(auth: OrgContext, shiftId: string, tx: Tx) {
     const shift = await tx.shift.findFirst({ where: { id: shiftId, organizationId: auth.orgId, register: this.branchFilter(auth) }, select: { id: true, status: true, registerId: true, number: true, openingCash: true } });
     if (!shift) throw notFound("Смена");
-    // Блокировка строки смены: закрытие ждёт, пока допишутся идущие чеки, и наоборот.
+    // лочим смену: закрытие ждёт пока допишутся чеки и наоборот
     await tx.$queryRaw`SELECT id FROM "Shift" WHERE id = ${shift.id}::uuid FOR UPDATE`;
     const fresh = await tx.shift.findUniqueOrThrow({ where: { id: shift.id }, select: { status: true } });
     if (fresh.status !== "OPEN") throw new AppError("shift_closed", "Смена уже закрыта. Откройте новую смену.", HttpStatus.CONFLICT);
@@ -157,7 +157,7 @@ export class PosService {
       await this.audit.log(auth, "shift.close", { type: "Shift", id: shift.id }, { number: shift.number, expectedCash: totals.expectedCash, actualCash, difference: actualCash - totals.expectedCash }, tx);
       return { registerId: shift.registerId, zId: z.id };
     });
-    // Перед Z-отчётом досылаем всё, что было пробито без связи с ОФД.
+    // перед Z-отчётом досылаем всё что пробили без ОФД
     await this.ofd.resendOffline(result.registerId);
     return this.shiftView(auth, shiftId);
   }
@@ -181,10 +181,10 @@ export class PosService {
     return this.shiftView(auth, shiftId);
   }
 
-  // ───────────── Чеки ─────────────
+  // ---------- чеки ----------
 
   async createSale(auth: OrgContext, input: CreateSaleInput, serviceOrderId?: string) {
-    // Повтор того же чека (обрыв связи, двойное нажатие) — возвращаем уже пробитый.
+    // тот же чек второй раз (связь отвалилась, нажали дважды) - отдаём уже пробитый
     const existing = await this.prisma.sale.findUnique({ where: { id: input.id }, select: { organizationId: true } });
     if (existing) {
       if (existing.organizationId !== auth.orgId) throw new AppError("conflict", "Чек с таким идентификатором уже существует", HttpStatus.CONFLICT);
@@ -206,7 +206,7 @@ export class PosService {
           const shift = await this.openShiftFor(auth, open.id, tx);
           const org = await tx.organization.findUniqueOrThrow({ where: { id: auth.orgId }, select: { isVatPayer: true, vatRateBp: true, bonusEarnBp: true, bonusMaxSpendBp: true } });
 
-          // Покупатель: блокируем строку — два чека одновременно не спишут одни и те же бонусы.
+          // лочим покупателя, чтобы два чека разом не потратили одни и те же бонусы
           let customer: { id: string; bonusBalance: number; discountBp: number } | null = null;
           if (input.customerId) {
             const c = await tx.customer.findFirst({ where: { id: input.customerId, organizationId: auth.orgId, deletedAt: null }, select: { id: true } });
@@ -215,11 +215,11 @@ export class PosService {
             const fresh = await tx.customer.findUniqueOrThrow({ where: { id: c.id }, select: { bonusBalance: true, discountBp: true } });
             customer = { id: c.id, bonusBalance: n(fresh.bonusBalance), discountBp: fresh.discountBp };
           }
-          // Персональная скидка покупателя разрешена всем; сверх неё и сверх 20 % — только с правом «скидка вручную».
+          // персональная скидка можно всем, больше неё и больше 20% только с правом "скидка вручную"
           const freePct = Math.max(POS_FREE_DISCOUNT_PCT, (customer?.discountBp ?? 0) / 100);
           if (input.discountPct > freePct && !can(auth, "pos.discount.manual")) throw forbidden(`Скидка больше ${POS_FREE_DISCOUNT_PCT} % требует права «Давать скидку вручную».`);
 
-          // Цены, НДС и себестоимость считает сервер — клиенту верим только в составе чека.
+          // цены, НДС и себестоимость считаем тут, от клиента берём только что в чеке
           const ids = [...new Set(input.items.map((i) => i.variantId))];
           const variants = await tx.productVariant.findMany({
             where: { id: { in: ids }, organizationId: auth.orgId, deletedAt: null, product: { deletedAt: null } },
@@ -247,7 +247,7 @@ export class PosService {
           const discountTotal = Math.round((subtotal * input.discountPct) / 100);
           const total = subtotal - discountTotal;
 
-          // Скидка на чек раскладывается по строкам пропорционально; остаток копеек — на последнюю строку.
+          // скидку на чек размазываем по строкам, остаток копеек кидаем на последнюю
           let left = discountTotal;
           const items = lines.map((l, i) => {
             const d = i === lines.length - 1 ? left : subtotal ? Math.floor((l.gross * discountTotal) / subtotal) : 0;
@@ -258,7 +258,7 @@ export class PosService {
           const vatTotal = items.reduce((s, i) => s + i.vat, 0);
           const costTotal = items.reduce((s, i) => s + i.cost, 0);
 
-          // Бонусы: не больше баланса и разрешённой доли чека; остальное — деньгами.
+          // бонусы: не больше баланса и не больше разрешённой части чека, остальное деньгами
           const bonusSpend = input.bonusSpend;
           if (bonusSpend > 0) {
             const max = maxBonusSpend(total, customer!.bonusBalance, org.bonusMaxSpendBp);
@@ -269,7 +269,7 @@ export class PosService {
           const toPay = total - bonusSpend - prepaid;
           const bonusEarned = customer ? bonusToEarn(toPay, org.bonusEarnBp) : 0;
 
-          // Оплата: одна форма — на всю сумму к оплате; смешанная — части должны сойтись.
+          // оплата: если один способ - на всю сумму, если смешанная - части должны сойтись
           const pays = input.payments.length === 1 ? [{ method: input.payments[0]!.method, amount: toPay }] : input.payments;
           const paid = pays.reduce((s, p) => s + p.amount, 0);
           if (paid !== toPay) throw new AppError("payment_mismatch", `Оплата ${(paid / 100).toLocaleString("ru-RU")} ₸ не совпадает с суммой к оплате ${(toPay / 100).toLocaleString("ru-RU")} ₸. Обновите кассу — цены могли измениться.`, HttpStatus.UNPROCESSABLE_ENTITY, { total, toPay });
@@ -322,7 +322,7 @@ export class PosService {
             },
           });
 
-          // Деньги: касса (наличные), расчётный счёт (карта), Kaspi.
+          // деньги: наличка в кассу, карта на р/с, Kaspi
           const accounts = await tx.moneyAccount.findMany({ where: { organizationId: auth.orgId, deletedAt: null }, select: { id: true, type: true }, orderBy: { createdAt: "asc" } });
           const accountFor = (m: PosPaymentMethod) => (m === "CASH" ? reg.moneyAccountId : (accounts.find((a) => a.type === (m === "CARD" ? "BANK" : "EWALLET")) ?? accounts.find((a) => a.type === "BANK"))?.id ?? reg.moneyAccountId);
           const category = await tx.moneyCategory.findFirst({ where: { organizationId: auth.orgId, name: "Продажи", isSystem: true }, select: { id: true } });
@@ -341,7 +341,7 @@ export class PosService {
             await this.audit.log(auth, "order.issue", { type: "ServiceOrder", id: order.id }, { saleId: input.id }, tx);
           }
 
-          // Склад: списание с остатка кассы. Уход в минус разрешён (касса предупреждает) — приход оформят позже.
+          // склад: списываем с остатка кассы. в минус можно (касса предупредит), приход сделают потом
           for (const i of items) {
             if (!i.v.product.trackStock || i.v.product.type !== "GOOD") continue;
             const qty = new Prisma.Decimal(i.quantity);
@@ -355,7 +355,7 @@ export class PosService {
             });
           }
 
-          // Покупатель: бонусы и статистика покупок.
+          // покупатель: бонусы и статистика
           if (customer) {
             if (bonusSpend) await tx.bonusTransaction.create({ data: { organizationId: auth.orgId, customerId: customer.id, saleId: input.id, type: "SPEND", amount: BigInt(-bonusSpend), comment: `Оплата чека № ${number}` } });
             if (bonusEarned) await tx.bonusTransaction.create({ data: { organizationId: auth.orgId, customerId: customer.id, saleId: input.id, type: "EARN", amount: BigInt(bonusEarned), comment: `Начислено за чек № ${number}` } });
@@ -373,7 +373,7 @@ export class PosService {
         { timeout: 20_000 },
       );
     } catch (e) {
-      // Гонка двух одинаковых запросов: второй упрётся в первичный ключ — отдаём чек первого.
+      // два одинаковых запроса одновременно: второй упрётся в primary key, отдаём чек первого
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
         const again = await this.prisma.sale.findFirst({ where: { id: input.id, organizationId: auth.orgId }, select: { id: true } });
         if (again) return this.saleView(auth, input.id);
@@ -381,11 +381,11 @@ export class PosService {
       throw e;
     }
 
-    await this.ofd.send(receiptId).catch(() => undefined); // сбой ОФД не отменяет продажу: документ остаётся PENDING и досылается
+    await this.ofd.send(receiptId).catch(() => undefined); // если ОФД упал, продажа всё равно есть, документ PENDING и дошлём потом
     return this.saleView(auth, input.id);
   }
 
-  /** Чеки, которые видит сотрудник: свои — всегда, чужие — с правом «Видеть чеки других кассиров»; только своих филиалов. */
+  // какие чеки видит сотрудник: свои всегда, чужие с правом, и только своих филиалов
   private visibleSales(auth: OrgContext): Prisma.SaleWhereInput {
     return { organizationId: auth.orgId, deletedAt: null, ...this.branchFilter(auth), ...(can(auth, "pos.sale.view_all") ? {} : { cashierId: auth.membershipId }) };
   }
@@ -462,7 +462,7 @@ export class PosService {
     };
   }
 
-  /** Чек покупателю на почту — на выбранном кассиром языке (по умолчанию — язык компании). */
+  // чек на почту, на языке который выбрал кассир (по умолчанию язык компании)
   async emailReceipt(auth: OrgContext, id: string, email: string, locale?: "ru" | "kk" | "en") {
     const sale = await this.saleView(auth, id);
     const lang = locale ?? (await this.prisma.organization.findUniqueOrThrow({ where: { id: auth.orgId }, select: { defaultLocale: true } })).defaultLocale;
@@ -484,7 +484,7 @@ export class PosService {
       ...(q.shiftId ? { shiftId: q.shiftId } : {}),
       ...(q.type ? { type: q.type } : {}),
       ...(range ? { completedAt: { gte: range.from, lte: range.to } } : {}),
-      // Цифры — номер чека («12» = «000012»), иначе — название товара в чеке.
+      // цифры = номер чека ("12" = "000012"), иначе ищем по названию товара
       ...(text ? (/^\d{1,9}$/.test(text) ? { number: text.padStart(6, "0") } : { items: { some: { name: { contains: text, mode: "insensitive" as const } } } }) : {}),
     };
     const [total, rows, sums] = await Promise.all([
@@ -534,12 +534,10 @@ export class PosService {
     };
   }
 
-  // ───────────── Возвраты ─────────────
+  // ---------- возвраты ----------
 
-  /**
-   * Возврат по чеку — частичный или полный. Деньги отдаются одним способом, товар возвращается на склад кассы.
-   * Вернуть больше, чем продано (с учётом прежних возвратов), нельзя; сумма строки — пропорционально оплаченной с учётом скидки.
-   */
+  // возврат по чеку, весь или частично. деньги отдаём одним способом, товар обратно на склад кассы.
+  // больше чем продали (с прошлыми возвратами) вернуть нельзя, сумма строки пропорционально оплаченному со скидкой
   async refund(auth: OrgContext, saleId: string, input: RefundInput) {
     const existing = await this.prisma.sale.findUnique({ where: { id: input.id }, select: { organizationId: true } });
     if (existing) {
@@ -558,7 +556,7 @@ export class PosService {
 
           const found = await tx.sale.findFirst({ where: { id: saleId, ...this.visibleSales(auth), type: "SALE", status: "COMPLETED" }, select: { id: true } });
           if (!found) throw notFound("Чек");
-          // Блокируем исходный чек: два одновременных возврата не вернут товар дважды.
+          // лочим исходный чек, чтобы два возврата разом не вернули товар дважды
           await tx.$queryRaw`SELECT id FROM "Sale" WHERE id = ${found.id}::uuid FOR UPDATE`;
           const original = await tx.sale.findUniqueOrThrow({
             where: { id: found.id },
@@ -602,7 +600,7 @@ export class PosService {
             }
             const paid = n(item.total);
             const alreadyMoney = item.refundItems.reduce((s, r) => s + n(r.total), 0);
-            // Последний остаток возвращается «под ноль», чтобы копейки от округлений не терялись.
+            // последний остаток возвращаем "под ноль", чтобы копейки от округления не терялись
             const total = Math.abs(it.quantity - left) < 1e-9 ? paid - alreadyMoney : Math.round((paid * it.quantity) / sold);
             const cost = Math.round((n(item.costAmount) * it.quantity) / sold);
             return { item, position, quantity: it.quantity, total, vat: vatIncluded(total, item.vatRateBp), cost, unitCost: sold ? Math.round(n(item.costAmount) / sold) : 0 };
@@ -611,8 +609,8 @@ export class PosService {
           const vatTotal = lines.reduce((s, l) => s + l.vat, 0);
           const costTotal = lines.reduce((s, l) => s + l.cost, 0);
 
-          // Бонусы: часть чека, оплаченная бонусами, возвращается бонусами; начисленные за чек — забираются.
-          // Пропорционально сумме возврата; при полном возврате — ровно остаток, чтобы ничего не «зависло».
+          // бонусы: что платили бонусами - возвращаем бонусами, что начислили за чек - забираем.
+          // пропорционально сумме возврата, при полном возврате ровно остаток чтобы ничего не зависло
           const lastRefund = lines.length === original.items.filter((i) => n(i.quantity) - i.refundItems.reduce((s, r) => s + n(r.quantity), 0) > 1e-9).length && lines.every((l) => Math.abs(l.quantity - (n(l.item.quantity) - l.item.refundItems.reduce((s, r) => s + n(r.quantity), 0))) < 1e-9);
           const prevBack = original.refunds.reduce((s, r) => s + n(r.bonusSpent), 0);
           const prevClaw = original.refunds.reduce((s, r) => s + n(r.bonusEarned), 0);
@@ -622,7 +620,7 @@ export class PosService {
           if (original.customerId && (bonusBack || bonusClaw)) {
             await tx.$queryRaw`SELECT id FROM "Customer" WHERE id = ${original.customerId}::uuid FOR UPDATE`;
             const c = await tx.customer.findUniqueOrThrow({ where: { id: original.customerId }, select: { bonusBalance: true } });
-            // Если покупатель уже потратил начисленные бонусы — забираем сколько есть, в минус не уводим.
+            // если начисленные бонусы уже потратил - забираем сколько есть, в минус не уводим
             bonusClaw = Math.min(bonusClaw, n(c.bonusBalance) + bonusBack);
           }
           const money = total - bonusBack;
@@ -652,7 +650,7 @@ export class PosService {
               vatTotal: BigInt(vatTotal),
               costTotal: BigInt(costTotal),
               paidTotal: BigInt(money),
-              // В возврате: bonusSpent — бонусы, возвращённые покупателю; bonusEarned — забранные начисленные.
+              // в возврате bonusSpent = бонусы которые вернули покупателю, bonusEarned = которые забрали
               bonusSpent: BigInt(bonusBack),
               bonusEarned: BigInt(bonusClaw),
               customerId: original.customerId,

@@ -15,7 +15,7 @@ import { useSalesMsg } from "@/lib/messages/sales";
 
 type Period = "today" | "week" | "month" | "all";
 const PAGE = 20;
-/** Общие помощники страницы: перевод, дата, текст ошибки, названия способов оплаты. */
+// общие штуки страницы: перевод, дата, ошибка, способы оплаты
 function useSalesText() {
   const { t, dateLocale } = useSalesMsg();
   const label = useMethodLabel();
@@ -33,7 +33,7 @@ function usePermission() {
   return (code: string) => !!me?.membership && (me.membership.isOwner || me.membership.permissions.includes(code));
 }
 
-/** Журнал чеков: продажи и возвраты, поиск, карточка чека и оформление возврата. */
+// журнал чеков: продажи и возвраты, поиск, карточка чека и возврат
 export default function SalesPage() {
   const { demo, setDemo } = useDemo();
   const can = usePermission();
@@ -45,7 +45,7 @@ export default function SalesPage() {
   const [page, setPage] = useState(1);
   const [openId, setOpenId] = useState<string | null>(null);
 
-  // Поиск — с небольшой задержкой, чтобы не дёргать сервер на каждую букву.
+  // поиск с задержкой, чтобы не дёргать сервер на каждую букву
   useEffect(() => {
     const timer = setTimeout(() => {
       setQ(query.trim());
@@ -332,7 +332,7 @@ function RefundModal({ sale, onBack, onDone, onClose }: { sale: SaleDetail; onBa
   const [busy, setBusy] = useState(false);
   const [refundId] = useState(() => crypto.randomUUID());
 
-  // Возврат оформляется в открытой смене: сначала на кассе исходного чека, иначе — на любой открытой.
+  // возврат делаем в открытой смене: сначала на кассе исходного чека, если там закрыто - на любой открытой
   const register = useMemo(() => {
     const open = (registers.data ?? []).filter((r) => r.shift);
     return open.find((r) => r.id === sale.registerId) ?? open[0];
@@ -340,7 +340,7 @@ function RefundModal({ sale, onBack, onDone, onClose }: { sale: SaleDetail; onBa
 
   const lines = sale.items.map((i) => ({ ...i, left: Math.max(Math.round((i.quantity - i.refunded) * 1000) / 1000, 0) })).filter((i) => i.left > 0);
   const chosen = lines.filter((i) => (qty[i.id] ?? 0) > 0);
-  // Примерная сумма: точную (с округлением скидки) посчитает сервер.
+  // примерно, точную сумму (с округлением скидки) посчитает сервер
   const approx = chosen.reduce((s, i) => s + Math.round((i.total * (qty[i.id] ?? 0)) / i.quantity), 0);
   const step = (id: string, d: number, max: number) => setQty((q) => ({ ...q, [id]: Math.min(Math.max((q[id] ?? 0) + d, 0), max) }));
 

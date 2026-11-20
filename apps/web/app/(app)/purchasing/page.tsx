@@ -17,7 +17,7 @@ import { plural } from "@/lib/i18n";
 import { usePurchMsg } from "@/lib/messages/purchasing";
 
 const PAGE = 20;
-/** Перевод, дата, текст ошибки и название статуса заказа — на языке интерфейса. */
+// перевод, дата, ошибка и статус заказа на языке интерфейса
 function usePT() {
   const { t, locale, dateLocale } = usePurchMsg();
   return {
@@ -34,7 +34,7 @@ const qtyNum = (v: string) => {
 };
 const tenge = (v: number) => (v ? String(v / 100) : "");
 
-/** Долг: > 0 — мы должны, < 0 — аванс у поставщика. */
+// долг: > 0 мы должны, < 0 аванс у поставщика
 function Debt({ v }: { v: number }) {
   const { t } = usePT();
   if (!v) return <span className="num text-ink-3">0 ₸</span>;
@@ -125,7 +125,7 @@ export default function PurchasingPage() {
   );
 }
 
-// ───────────── Заказы ─────────────
+// ---------- заказы ----------
 
 function OrdersTab({ onOpen, onLow, lowCount }: { onOpen: (id: string) => void; onLow?: () => void; lowCount: number }) {
   const [status, setStatus] = useState<"OPEN" | "" | "RECEIVED" | "CANCELLED">("OPEN");
@@ -468,7 +468,7 @@ function OrderEditor({ order, prefill, products, onClose, onSaved, onNewSupplier
   const [lines, setLines] = useState<{ id: string; qty: string; cost: string }[]>(() => {
     if (order) return order.items.map((i) => ({ id: i.variantId, qty: String(i.quantity), cost: tenge(i.unitCost) }));
     if (prefill === "low") {
-      // До двух минимумов: заказываем столько, чтобы остаток стал вдвое больше минимального.
+      // заказываем столько, чтобы остаток стал в 2 раза больше минимума
       return products.filter((p) => p.stock < p.min).map((p) => ({ id: p.id, qty: String(Math.max(Math.ceil(p.min * 2 - Math.max(p.stock, 0)), 1)), cost: tenge(p.cost) }));
     }
     return [];
@@ -645,7 +645,7 @@ function OrderEditor({ order, prefill, products, onClose, onSaved, onNewSupplier
   );
 }
 
-// ───────────── Поставщики ─────────────
+// ---------- поставщики ----------
 
 function SuppliersTab({ onOpen, onCreate }: { onOpen: (id: string) => void; onCreate?: () => void }) {
   const [query, setQuery] = useState("");

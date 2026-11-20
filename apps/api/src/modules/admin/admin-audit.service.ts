@@ -5,7 +5,7 @@ import { PrismaService } from "../../infra/prisma.service";
 
 type Db = PrismaService | Prisma.TransactionClient;
 
-/** Журнал действий администраторов платформы: кто, что, над чем, почему, откуда. Только добавление. */
+// журнал админов: кто что сделал, почему и откуда. только дописываем
 @Injectable()
 export class AdminAuditService {
   constructor(private readonly prisma: PrismaService) {}

@@ -25,7 +25,7 @@ const LIST_SELECT = {
 type ListRow = Prisma.CustomerGetPayload<{ select: typeof LIST_SELECT }>;
 const row = (c: ListRow) => ({ ...c, bonusBalance: n(c.bonusBalance), totalSpent: n(c.totalSpent) });
 
-/** Клиенты и бонусная программа. Начисление и списание в чеках — в PosService, здесь — справочник, история и ручные корректировки. */
+// клиенты и бонусы. начисление/списание в чеках это PosService, тут справочник, история и ручные правки
 @Injectable()
 export class CustomersService {
   constructor(
@@ -45,7 +45,7 @@ export class CustomersService {
               { fullName: { contains: text, mode: "insensitive" } },
               { cardNumber: { equals: text, mode: "insensitive" } },
               { email: { contains: text, mode: "insensitive" } },
-              // Телефон ищем по последним цифрам: «7071234567», «8 707 123 45 67» и «+7707…» найдут одного клиента.
+              // телефон ищем по последним цифрам, тогда "7071234567", "8 707 123 45 67" и "+7707..." найдут одного
               ...(digits.length >= 4 ? [{ phone: { contains: digits.length >= 10 ? digits.slice(-10) : digits } }] : []),
             ],
           }
@@ -93,7 +93,7 @@ export class CustomersService {
     return { ...rest, ...(birthday !== undefined ? { birthday: birthday ? new Date(birthday) : null } : {}) };
   }
 
-  /** Телефон и номер карты уникальны в компании — понятная ошибка вместо «запись уже существует». */
+  // телефон и карта уникальные в компании, отдаём нормальную ошибку а не "запись уже существует"
   private async checkUnique(auth: OrgContext, input: UpdateCustomerInput, exceptId?: string) {
     const not = exceptId ? { id: { not: exceptId } } : {};
     if (input.phone) {
@@ -123,7 +123,7 @@ export class CustomersService {
     return this.get(auth, id);
   }
 
-  /** Удаление (мягкое): телефон и карта освобождаются, история продаж остаётся. */
+  // удаление мягкое: телефон и карта освобождаются, продажи остаются
   async remove(auth: OrgContext, id: string) {
     const c = await this.prisma.customer.findFirst({ where: { id, organizationId: auth.orgId, deletedAt: null }, select: { fullName: true } });
     if (!c) throw notFound("Клиент");
@@ -131,7 +131,7 @@ export class CustomersService {
     await this.audit.log(auth, "customer.delete", { type: "Customer", id }, { fullName: c.fullName });
   }
 
-  /** Ручное начисление или списание бонусов (подарок, исправление ошибки). Уйти в минус нельзя. */
+  // ручное начисление/списание бонусов (подарок, исправить ошибку). в минус нельзя
   async adjust(auth: OrgContext, id: string, input: BonusAdjustInput) {
     await this.prisma.$transaction(async (tx) => {
       const c = await tx.customer.findFirst({ where: { id, organizationId: auth.orgId, deletedAt: null }, select: { id: true } });

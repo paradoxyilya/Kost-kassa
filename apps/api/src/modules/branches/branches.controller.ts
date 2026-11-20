@@ -18,7 +18,7 @@ export class BranchesController {
     private readonly plans: PlanLimitsService,
   ) {}
 
-  /** Сотрудник видит только свои филиалы; владелец и роли «вся сеть» — все. */
+  // сотрудник видит только свои филиалы, владелец и роли "вся сеть" - все
   @Get()
   @InOrganization()
   list(@Auth() auth: OrgContext) {
@@ -63,8 +63,8 @@ export class BranchesController {
     const branch = await db.branch.findFirst({ where: { id, deletedAt: null, ...(!auth.allBranches ? { id: { in: auth.branchIds.filter(b => b === id) } } : {}) } });
     if (!branch) throw notFound("Филиал");
     if ((await db.branch.count({ where: { deletedAt: null } })) <= 1) throw new AppError("last_branch", "Нельзя удалить единственный филиал.");
-    // Вместе с филиалом закрываются его кассы и склады: иначе касса удалённого филиала продолжала бы продавать,
-    // а остатки его складов пропали бы из учёта. Поэтому сначала — закрыть смены и освободить склады.
+    // вместе с филиалом закрываем его кассы и склады, а то касса удалённого филиала продолжит продавать,
+    // а остатки пропадут из учёта. поэтому сначала закрыть смены и освободить склады
     await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "Branch" WHERE id = ${id}::uuid AND "organizationId" = ${auth.orgId}::uuid FOR UPDATE`;
       if (await tx.shift.count({ where: { status: "OPEN", register: { branchId: id, deletedAt: null } } }))

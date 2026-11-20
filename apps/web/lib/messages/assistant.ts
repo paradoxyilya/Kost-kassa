@@ -1,6 +1,6 @@
 import { defineMessages } from "../i18n";
 
-/** Окно ИИ-помощника. */
+// окно помощника
 export const useAssistMsg = defineMessages({
   ru: {
     "q.pos.0": "Как закрыть смену?",

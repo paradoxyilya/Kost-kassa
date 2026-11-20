@@ -35,10 +35,8 @@ export type StoreInfo = typeof STORE;
 
 export const productsKey = ["products"] as const;
 
-/**
- * Товары и сведения о магазине для склада и кассы.
- * В демо-режиме — выдуманный магазин, иначе — номенклатура компании из API.
- */
+// товары и инфа о магазине для склада и кассы.
+// в демо - выдуманные, иначе берём из api
 export function useStoreData() {
   const { demo } = useDemo();
   const { me } = useSession();

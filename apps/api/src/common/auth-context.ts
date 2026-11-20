@@ -1,7 +1,7 @@
 import { createParamDecorator, ExecutionContext, SetMetadata } from "@nestjs/common";
 import type { PermissionCode, PlatformRoleCode } from "@kassa/shared";
 
-/** Кто делает запрос. Собирается в AuthGuard из токена и базы на каждый запрос. */
+// кто делает запрос, собирается в AuthGuard на каждый запрос
 export interface AuthContext {
   userId: string;
   sessionId: string;
@@ -13,29 +13,27 @@ export interface AuthContext {
   branchIds: string[];
   ip?: string;
   userAgent?: string;
-  /** Роль на уровне платформы (SUPERADMIN) — не даёт доступа к данным компаний через обычные маршруты. */
+  // роль платформы (SUPERADMIN), к данным компаний через обычные роуты она не пускает
   platformRole: string | null;
 }
 
-/** Контекст с выбранной организацией — после @InOrganization() или @RequirePermission(). */
+// то же, но компания уже выбрана
 export type OrgContext = AuthContext & { orgId: string; membershipId: string };
 
 export const IS_PUBLIC = "auth:public";
 export const NEEDS_ORG = "auth:org";
 export const PERMISSIONS = "auth:permissions";
 
-/** Эндпоинт без авторизации. */
+// без авторизации
 export const Public = () => SetMetadata(IS_PUBLIC, true);
-/** Нужна выбранная организация, конкретное право не требуется. */
+// нужна выбранная компания, права не важны
 export const InOrganization = () => SetMetadata(NEEDS_ORG, true);
-/** Нужны все перечисленные права. Владелец проходит всегда. */
+// нужны все эти права (владельца пускаем всегда)
 export const RequirePermission = (...codes: PermissionCode[]) => SetMetadata(PERMISSIONS, codes);
 
 export const PLATFORM_ROLES_KEY = "auth:platform-roles";
-/**
- * Нужна роль платформы, например @Roles("SUPERADMIN"). Проверяется по базе на каждый запрос,
- * поэтому снятие роли действует сразу. Роли внутри компании — через @RequirePermission.
- */
+// нужна роль платформы, напр. @Roles("SUPERADMIN"). смотрим в базу каждый раз,
+// так что если роль сняли, сразу не пустит. роли в компании это @RequirePermission
 export const Roles = (...roles: PlatformRoleCode[]) => SetMetadata(PLATFORM_ROLES_KEY, roles);
 
 export const Auth = createParamDecorator((_: unknown, ctx: ExecutionContext): AuthContext => ctx.switchToHttp().getRequest().auth);

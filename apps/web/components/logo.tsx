@@ -1,6 +1,6 @@
 import { cn } from "@kassa/ui";
 
-/** Знак — чек с отрывным краем. */
+// лого - чек с оторванным краем
 export function Logo({ className, wordmark = true }: { className?: string; wordmark?: boolean }) {
   return (
     <span className={cn("inline-flex items-center gap-2 text-ink", className)}>

@@ -8,7 +8,7 @@ import { AssistantLlm } from "../assistant/assistant-llm";
 
 const DAY = 86_400_000;
 
-/** ИИ-помощник глазами администратора платформы: использование, расход токенов, история диалогов. */
+// помощник для админа: сколько пользуются, токены, история
 @Injectable()
 export class AdminAssistantService {
   constructor(
@@ -17,7 +17,7 @@ export class AdminAssistantService {
     private readonly settings: SettingsService,
   ) {}
 
-  /** Модели выбранного провайдера — спрашиваем у самого сервиса, чтобы не гадать с названиями. */
+  // модели спрашиваю у самого провайдера, чтобы не угадывать названия
   async models(provider: string, baseUrl?: string) {
     const p = ASSISTANT_PROVIDERS.find((x) => x.value === provider);
     if (!p) throw new AppError("validation", "Неизвестный провайдер");
@@ -45,7 +45,7 @@ export class AdminAssistantService {
       this.prisma.assistantMessage.count({ where: { error: { not: null }, createdAt: { gte: today } } }),
       this.prisma.assistantMessage.count({ where: { stopReason: "refusal", createdAt: { gte: weekAgo } } }),
       this.prisma.assistantConversation.count(),
-      // «Активная сессия» — диалог, в котором писали за последние 30 минут.
+      // активная сессия = писали за последние 30 минут
       this.prisma.assistantConversation.count({ where: { updatedAt: { gte: new Date(now.getTime() - 30 * 60_000) } } }),
     ]);
     const t = tokensToday._sum;

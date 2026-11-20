@@ -18,7 +18,7 @@ export const viewport: Viewport = {
   ],
 };
 
-// Тема выставляется до первой отрисовки, чтобы не было вспышки.
+// тему ставим до первой отрисовки, а то мигает
 const themeScript = `try{var t=localStorage.getItem("kassa-theme")||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");document.documentElement.dataset.theme=t}catch(e){}`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

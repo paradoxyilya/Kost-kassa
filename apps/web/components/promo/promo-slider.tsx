@@ -13,16 +13,13 @@ const SLIDES: { id: string; label: string; Component: ComponentType }[] = [
   { id: "cta", label: "Начать бесплатно", Component: CtaSlide },
 ];
 
-/**
- * Слайдер рекламных баннеров.
- * Автопереключение каждые PROMO.interval мс; пауза при наведении, фокусе внутри, вне экрана и на скрытой вкладке;
- * стрелки, точки, свайп, клавиши ←/→, кнопка остановки. При prefers-reduced-motion автопрокрутка выключена.
- * Анимации внутри запускаются заново только у слайда, который стал активным; остальные стоят на паузе.
- */
+// слайдер баннеров. сам листает каждые PROMO.interval мс, стоит на паузе при наведении, фокусе,
+// вне экрана и на скрытой вкладке. стрелки, точки, свайп, ←/→, кнопка стоп.
+// если в системе просят меньше анимации - не листаем. анимации перезапускаются только у активного слайда
 export function PromoSlider() {
   const n = SLIDES.length;
   const [index, setIndex] = useState(0);
-  // Номер «показа» каждого слайда: меняется при активации, чтобы заново проиграть вход, но не трогать уходящий слайд.
+  // счётчик показов каждого слайда, меняется при активации чтобы заново проиграть вход, уходящий не трогаем
   const [shows, setShows] = useState<number[]>(() => SLIDES.map(() => 0));
   const [autoplay, setAutoplay] = useState(true);
   const [hovered, setHovered] = useState(false);
@@ -41,7 +38,7 @@ export function PromoSlider() {
     return () => mq.removeEventListener("change", sync);
   }, []);
 
-  // Слайдер вне экрана — анимации и таймер стоят.
+  // слайдер не на экране - анимации и таймер стоят
   useEffect(() => {
     const el = rootRef.current;
     if (!el || typeof IntersectionObserver === "undefined") return;
@@ -80,7 +77,7 @@ export function PromoSlider() {
     else if (e.key === "ArrowLeft") (e.preventDefault(), go(index - 1));
   };
 
-  // Свайп: горизонтальное движение больше 50 px и больше вертикального.
+  // свайп: по горизонтали больше 50px и больше чем по вертикали
   const onPointerDown = (e: React.PointerEvent) => {
     if (e.pointerType === "mouse") return;
     drag.current = { x: e.clientX, y: e.clientY, id: e.pointerId };
@@ -108,7 +105,7 @@ export function PromoSlider() {
       onPointerDown={onPointerDown}
       onPointerUp={onPointerUp}
       onPointerCancel={() => (drag.current = null)}
-      // Пауза при работе с клавиатуры (видимый фокус); клик мышью или тап по точке автопрокрутку не останавливает.
+      // пауза если работают с клавиатуры (видно фокус). клик мышкой или тап по точке не останавливает
       onFocus={(e) => e.target.matches(":focus-visible") && setFocused(true)}
       onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setFocused(false)}
     >

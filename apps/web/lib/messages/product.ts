@@ -1,6 +1,6 @@
 import { defineMessages } from "../i18n";
 
-/** Карточка товара: добавление и изменение. */
+// карточка товара: добавить и изменить
 export const useProductMsg = defineMessages({
   ru: {
     "needCode": "Введите штрихкод (8–14 цифр) или начало названия",

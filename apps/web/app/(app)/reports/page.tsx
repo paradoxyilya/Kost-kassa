@@ -9,7 +9,7 @@ import { api } from "@/lib/api";
 import { useAccMsg } from "@/lib/messages/accounting";
 import { useMethodLabel, type PayMethod } from "@/lib/pos";
 
-/** Дата «ГГГГ-ММ-ДД» по местному времени со сдвигом в днях. */
+// дата "ГГГГ-ММ-ДД" по местному времени со сдвигом в днях
 function localDay(shift: number) {
   const d = new Date(Date.now() + shift * 86400000);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -19,12 +19,12 @@ const GROUPS = ["products", "categories", "staff", "payments", "abc"] as const;
 
 export default function ReportsPage() {
   const { can } = useSession(); const { demo } = useDemo(); const toast = useToast(); const { t } = useAccMsg(); const method = useMethodLabel();
-  // Названия способов оплаты и «Без категории» приходят с сервера по-русски — подставляем на языке интерфейса.
+  // способы оплаты и "Без категории" сервер шлёт по-русски, переводим тут
   const rowName = (r: { id: string; name: string }) => (group === "payments" ? method(r.id as PayMethod) : group === "categories" && r.id === "none" ? t("rep.noCategory") : r.name);
   const [from, setFrom] = useState(localDay(-30)); const [to, setTo] = useState(localDay(0)); const [group, setGroup] = useState("products"); const [branchId, setBranch] = useState("");
   const enabled = !demo && can("reports.sales.view");
   const branches = useQuery({ queryKey: ["branches"], queryFn: () => api<{ id: string; name: string }[]>("/branches"), enabled });
-  // Границы дня — по местному времени (полночь в Казахстане), а не по UTC: иначе утренние продажи попадают во «вчера».
+  // границы дня по нашему времени, а не UTC, а то утренние продажи уезжают во "вчера"
   const params = new URLSearchParams({ from: from ? new Date(`${from}T00:00:00`).toISOString() : "", to: to ? new Date(new Date(`${to}T00:00:00`).getTime() + 86400000).toISOString() : "", group, ...(branchId ? { branchId } : {}) });
   const report = useQuery({ queryKey: ["reports", "sales", params.toString()], queryFn: () => api<{ rows: { id: string; name: string; quantity: number; revenue: number; margin: number | null; abc: string | null }[] }>(`/reports/sales?${params}`), enabled: enabled && !!from && !!to && from <= to });
   const download = async () => { try { const d = await api<{ filename: string; csv: string }>(`/reports/sales/export?${params}`); const url = URL.createObjectURL(new Blob([d.csv], { type: "text/csv;charset=utf-8" })); const a = document.createElement("a"); a.href = url; a.download = d.filename; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); } catch(e) { toast({ tone: "bad", title: e instanceof Error ? e.message : t("rep.exportFailed") }); } };

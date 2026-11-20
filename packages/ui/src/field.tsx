@@ -17,10 +17,10 @@ export interface FieldProps {
   className?: string;
 }
 
-/** Подпись + поле + подсказка или ошибка. Ошибка заменяет подсказку. */
+// подпись + поле + подсказка или ошибка (ошибка вместо подсказки)
 export function Field({ label, hint, error, optional, children, className }: FieldProps) {
   return (
-    // min-w-0 и перенос «необязательно»: в узкой колонке (два поля в ряд на телефоне) подпись не вылезает за край.
+    // min-w-0 и перенос "необязательно": когда два поля в ряд на телефоне, подпись вылезала за край
     <label className={cn("flex min-w-0 flex-col gap-1.5", className)}>
       <span className="flex flex-wrap items-baseline justify-between gap-x-2 text-sm font-medium text-ink">
         {label}

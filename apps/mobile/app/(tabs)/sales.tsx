@@ -40,7 +40,7 @@ export default function Sales() {
     [pages, setPages] = useState(1),
     [selected, setSelected] = useState("");
   const draft = useDraft<{ saleId: string; body: RefundInput | null }>("refund", { saleId: "", body: null });
-  // Незавершённый возврат открывает свой чек, чтобы его можно было повторить.
+  // недоделанный возврат открывает свой чек, чтобы можно было повторить
   const id = selected || draft.value.saleId;
   const list = useResource<SalesList>(`/pos/sales?period=${period}&limit=${Math.min(100, pages * 25)}${/^\d+$/.test(q.trim()) ? `&q=${q.trim()}` : ""}`, can && !id);
   const time = (iso: string) => new Date(iso).toLocaleTimeString(s.locale === "en" ? "en-GB" : "ru-RU", { hour: "2-digit", minute: "2-digit" });

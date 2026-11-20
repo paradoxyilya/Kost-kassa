@@ -1,8 +1,8 @@
 import type { HTMLAttributes, TdHTMLAttributes, ThHTMLAttributes } from "react";
 import { cn } from "./cn";
 
-/** Таблица: линии 1px, без зебры, числа выровнены вправо. */
-/** Таблица прокручивается вбок внутри своей обёртки: на телефоне широкая таблица не растягивает всю страницу. */
+// таблица: линии 1px, без зебры, числа справа.
+// крутится вбок внутри своей обёртки, а то на телефоне широкая таблица растягивала всю страницу
 export function Table({ className, ...rest }: HTMLAttributes<HTMLTableElement>) {
   return (
     <div className="max-w-full min-w-0 overflow-x-auto">

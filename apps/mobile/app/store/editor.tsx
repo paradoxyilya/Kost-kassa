@@ -1,7 +1,5 @@
-/**
- * Новый приход, списание или перемещение (?type=RECEIPT|WRITE_OFF|TRANSFER) — как форма документа на сайте.
- * Товары добавляются поиском или сканером (повторный скан прибавляет 1). Черновик хранится на телефоне.
- */
+// новый приход, списание или перемещение (?type=RECEIPT|WRITE_OFF|TRANSFER).
+// товары добавляем поиском или сканером (скан того же товара = +1). черновик лежит на телефоне
 import { useRef, useState } from "react";
 import { Pressable, TextInput, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
@@ -24,7 +22,7 @@ interface Draft {
   reason: string;
   warehouseId: string;
   targetId: string;
-  /** Ключ перемещения: повтор после обрыва связи не проведёт документ дважды. */
+  // ключ перемещения, чтобы после обрыва связи не провести дважды
   transferId: string;
 }
 const EMPTY: Draft = { order: [], qty: {}, cost: {}, supplier: "", comment: "", reason: "", warehouseId: "", targetId: "", transferId: "" };

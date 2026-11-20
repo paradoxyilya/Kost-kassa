@@ -1,7 +1,5 @@
-/**
- * Склад в приложении: тексты (ru/kk/en), типы товара и документов, общие помощники.
- * Повторяет раздел «Склад» сайта: номенклатура, карточка товара, приход, списание, ревизия, перемещение.
- */
+// склад в приложении: тексты (ru/kk/en), типы и общие штуки.
+// то же что раздел "Склад" на сайте: товары, карточка, приход, списание, ревизия, перемещение
 import { useSession } from "./session";
 
 export interface StockProduct {
@@ -14,7 +12,7 @@ export interface StockProduct {
   category: string;
   unit: string;
   price: number;
-  /** null — нет права видеть себестоимость. */
+  // null если нет права видеть себестоимость
   cost: number | null;
   stock: number;
   min: number;
@@ -51,12 +49,12 @@ export interface CatalogItem {
 
 export const UNITS = ["шт", "кг", "л", "м", "упак", "усл"];
 export const NO_CATEGORY = "Без категории";
-/** «12,5» → 12.5; пусто или не число — null. До 3 знаков после запятой. */
+// "12,5" -> 12.5, пусто или не число -> null, до 3 знаков после запятой
 export const parseQty = (v: string) => {
   const s = v.replace(/\s/g, "").replace(",", ".");
   return s === "" || !/^\d+(\.\d{0,3})?$/.test(s) ? null : Number(s);
 };
-/** «1 250,50» ₸ → 125050 тиынов; пусто — undefined, ошибка — NaN. */
+// "1 250,50" ₸ -> 125050 тиын, пусто -> undefined, ошибка -> NaN
 export const parseTenge = (v: string) => {
   const s = v.replace(/\s/g, "").replace(",", ".");
   if (s === "") return undefined;
@@ -436,7 +434,7 @@ export function useStockMsg() {
     return text;
   };
 }
-/** Дата и время документа на языке интерфейса. */
+// дата и время документа на языке интерфейса
 export function useWhen() {
   const { locale } = useSession();
   return (iso: string) => new Date(iso).toLocaleString(locale === "en" ? "en-GB" : "ru-RU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });

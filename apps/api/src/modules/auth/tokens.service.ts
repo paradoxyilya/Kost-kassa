@@ -18,11 +18,8 @@ export interface TokenPair {
   expiresIn: number;
 }
 
-/**
- * Access — короткий JWT. Refresh — случайная строка, в базе хранится только её хэш.
- * При каждом обновлении refresh меняется; предъявление уже использованного токена
- * означает кражу — отзывается вся цепочка сессий.
- */
+// access - короткий jwt. refresh - рандомная строка, в базе только хэш.
+// при каждом обновлении refresh новый. если пришёл уже использованный - значит украли, рубим всю цепочку
 @Injectable()
 export class TokensService {
   constructor(
@@ -76,7 +73,7 @@ export class TokensService {
     return { ...pair, userId: session.userId };
   }
 
-  /** Меняет организацию в текущей сессии и выдаёт новый access-токен. */
+  // сменить компанию в сессии + новый access
   async switchOrganization(sessionId: string, userId: string, organizationId: string): Promise<string> {
     await this.prisma.session.update({ where: { id: sessionId }, data: { organizationId } });
     return this.access(userId, sessionId, organizationId);
@@ -87,7 +84,7 @@ export class TokensService {
     if (session) await this.prisma.session.updateMany({ where: { familyId: session.familyId, revokedAt: null }, data: { revokedAt: new Date() } });
   }
 
-  /** Закрыть все сессии пользователя, кроме цепочки текущей. Возвращает, сколько закрыто. */
+  // закрыть все сессии кроме текущей, возвращает сколько закрыли
   async revokeOthers(userId: string, sessionId: string): Promise<number> {
     const current = await this.prisma.session.findUnique({ where: { id: sessionId }, select: { familyId: true } });
     const { count } = await this.prisma.session.updateMany({

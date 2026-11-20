@@ -14,11 +14,8 @@ export interface AccessPayload {
   mid?: string;
 }
 
-/**
- * Глобальный guard: проверяет токен, сессию и членство в организации,
- * затем — права, указанные на обработчике. Права читаются из базы на каждый запрос,
- * поэтому отзыв роли или блокировка сотрудника действуют сразу.
- */
+// главный guard: токен, сессия, что юзер в компании, потом права с хендлера.
+// права каждый раз берём из базы, поэтому если роль забрали или сотрудника заблочили - сразу работает
 @Injectable()
 export class AuthGuard implements CanActivate {
   constructor(
@@ -52,7 +49,7 @@ export class AuthGuard implements CanActivate {
           })
         : null,
     ]);
-    // Блокировка пользователя действует сразу, даже для уже выданных токенов; сообщаем о ней раньше, чем об отозванной сессии.
+    // блок юзера работает сразу даже со старыми токенами. говорим про блок раньше чем про сессию
     if (session?.userId === payload.sub && session.user.blockedAt) throw new AppError("user_blocked", "Аккаунт заблокирован администратором. Напишите в поддержку.", 401);
     if (!session || session.revokedAt || session.expiresAt < new Date() || session.userId !== payload.sub) throw unauthorized();
     if (payload.mid && !membership) throw new AppError("membership_revoked", "Доступ к этой компании закрыт. Обратитесь к владельцу.", 401);
@@ -78,7 +75,7 @@ export class AuthGuard implements CanActivate {
     const required = this.reflector.getAllAndOverride<string[] | undefined>(PERMISSIONS, targets);
     const needsOrg = required !== undefined || this.reflector.getAllAndOverride<boolean>(NEEDS_ORG, targets);
     if (needsOrg && !auth.orgId) throw new AppError("no_organization", "Сначала создайте компанию или примите приглашение.", 403);
-    // Заблокированная компания: данные недоступны никому из сотрудников, пока администратор платформы не снимет блокировку.
+    // компанию заблочили - никто из сотрудников ничего не видит, пока админ не разблочит
     if (needsOrg && membership?.organization.status === "BLOCKED") {
       throw new AppError("organization_blocked", `Компания заблокирована${membership.organization.statusReason ? `: ${membership.organization.statusReason}` : ""}. Напишите в поддержку.`, 403);
     }

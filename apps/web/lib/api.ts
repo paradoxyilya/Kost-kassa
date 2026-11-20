@@ -1,6 +1,6 @@
-/** Клиент API: access-токен живёт в памяти, refresh — в httpOnly-cookie. */
+// клиент api: access токен в памяти, refresh в httpOnly cookie
 
-// По умолчанию запросы идут на тот же домен и проксируются на API (см. rewrites в next.config.ts).
+// по умолчанию ходим на тот же домен, а next проксирует на api (rewrites в next.config.ts)
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "/api";
 
 export class ApiError extends Error {
@@ -45,19 +45,16 @@ async function parse<T>(res: Response): Promise<T> {
   return data as T;
 }
 
-/**
- * Refresh-токен одноразовый, а cookie с ним общая для всех вкладок. Если две вкладки обновят сессию
- * одновременно, вторая предъявит уже использованный токен — сервер примет это за кражу и завершит сессию
- * везде. Поэтому обновление идёт под общей для вкладок блокировкой (Web Locks): вторая вкладка ждёт и
- * отправляет уже новую cookie.
- */
+// refresh одноразовый, а cookie одна на все вкладки. если две вкладки обновятся одновременно,
+// вторая отправит уже сожжённый токен, сервер решит что его украли и выкинет везде.
+// поэтому обновление под общей блокировкой (Web Locks): вторая вкладка ждёт и шлёт уже новую cookie.
 async function refreshRequest(): Promise<Response> {
   const locks = typeof navigator !== "undefined" ? navigator.locks : undefined;
   if (!locks) return send("/auth/refresh", "POST", {});
   return await locks.request("kassa:auth-refresh", () => send("/auth/refresh", "POST", {}));
 }
 
-/** Обновляет сессию по cookie. Параллельные вызовы склеиваются в один запрос, вкладки — по очереди. */
+// обновить сессию по cookie. параллельные вызовы склеиваются в один, вкладки по очереди
 export function refreshSession(): Promise<boolean> {
   refreshing ??= refreshRequest()
     .then(async (res) => {
@@ -82,10 +79,8 @@ export async function api<T = unknown>(path: string, opts: { method?: string; bo
   return parse<T>(res);
 }
 
-/**
- * POST с ответом Server-Sent Events (ИИ-помощник). Каждое событие `event: X / data: JSON` передаётся в onEvent.
- * Ошибки до начала потока (лимит, валидация) приходят обычным JSON и бросаются как ApiError.
- */
+// POST с ответом SSE (помощник). каждое `event: X / data: JSON` уходит в onEvent.
+// ошибки до начала потока (лимит, валидация) приходят обычным json и кидаются как ApiError
 export async function apiStream(path: string, body: unknown, onEvent: (event: string, data: any) => void, signal?: AbortSignal): Promise<void> {
   const post = () =>
     fetch(API_URL + path, {
@@ -129,7 +124,7 @@ export async function apiStream(path: string, body: unknown, onEvent: (event: st
   }
 }
 
-// ── Типы ответов ──
+// типы ответов
 
 export interface Me {
   user: { id: string; email: string; fullName: string; locale: string; twoFactorEnabled: boolean; hasPassword: boolean; platformRole: "SUPERADMIN" | null };

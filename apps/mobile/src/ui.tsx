@@ -1,7 +1,5 @@
-/**
- * Дизайн мобильного приложения: светлый фон, белые карточки со скруглением, крупные суммы,
- * одна главная кнопка внизу экрана. Цвета — токены Kassa (packages/tokens/theme.css).
- */
+// дизайн приложения: светлый фон, белые карточки со скруглением, крупные суммы,
+// одна главная кнопка внизу. цвета взял из токенов (packages/tokens/theme.css)
 import React from "react";
 import {
   ActivityIndicator,
@@ -70,7 +68,7 @@ const dark: typeof light = {
   overlay: "rgba(0,0,0,0.62)",
 };
 export type Colors = typeof light;
-/** Тёмная ли тема: выбор в настройках приложения или, по умолчанию, системная. */
+// тёмная тема или нет: что выбрали в настройках, по умолчанию как в системе
 export function useIsDark() {
   const system = useColorScheme();
   const { theme } = usePrefs().prefs;
@@ -82,14 +80,14 @@ export function useColors(): Colors {
 
 export const radius = { s: 10, m: 14, l: 20 };
 
-/** Сумма в тиынах → «1 250 ₸» (копейки — только если есть). */
+// тиыны -> "1 250 ₸" (копейки только если есть)
 export const money = (amount: number) =>
   (amount / 100).toLocaleString("ru-RU", { maximumFractionDigits: 2 }).replace(/ /g, " ") + " ₸";
-/** Количество: до трёх знаков, без лишних нулей. */
+// количество до 3 знаков без лишних нулей
 export const qty = (n: number) =>
   n.toLocaleString("ru-RU", { maximumFractionDigits: 3 }).replace(/ /g, " ");
 
-// ───────────── Текст ─────────────
+// ---------- текст ----------
 
 type TxtProps = TextProps & { muted?: boolean; faint?: boolean; size?: number; weight?: TextStyle["fontWeight"]; color?: string; center?: boolean };
 export function Txt({ muted, faint, size = 16, weight, color, center, style, ...props }: TxtProps) {
@@ -127,12 +125,10 @@ export function SectionLabel({ children }: { children: React.ReactNode }) {
   );
 }
 
-// ───────────── Экран ─────────────
+// ---------- экран ----------
 
-/**
- * Экран с заголовком. scroll=false — когда внутри свой список; footer — закреплённая снизу панель
- * (главная кнопка), над ней не перекрывается содержимое.
- */
+// экран с заголовком. scroll=false если внутри свой список, footer - панель прибитая снизу
+// (главная кнопка), контент под неё не залезает
 export function Screen({
   children,
   title,
@@ -202,7 +198,7 @@ export function Card({ children, style, onPress, tone }: { children: React.React
   return <View style={body()}>{children}</View>;
 }
 
-// ───────────── Кнопки ─────────────
+// ---------- кнопки ----------
 
 type BtnKind = "primary" | "secondary" | "ghost" | "danger";
 export function Btn({
@@ -219,7 +215,7 @@ export function Btn({
   title: string;
   onPress: () => void;
   disabled?: boolean;
-  /** Устаревший синоним kind="secondary". */
+  // старое название для kind="secondary"
   secondary?: boolean;
   kind?: BtnKind;
   icon?: IconName;
@@ -263,7 +259,7 @@ export function Btn({
   );
 }
 
-/** Круглая кнопка-иконка (48×48 — удобно попадать пальцем). */
+// круглая кнопка-иконка, 48x48 чтобы пальцем попадать
 export function IconBtn({ icon, label, onPress, tone = "plain", size = 48, disabled }: { icon: IconName; label: string; onPress: () => void; tone?: "plain" | "accent" | "soft"; size?: number; disabled?: boolean }) {
   const c = useColors();
   const bg = tone === "accent" ? c.accent : tone === "soft" ? c.accentSoft : c.surface;
@@ -282,7 +278,7 @@ export function IconBtn({ icon, label, onPress, tone = "plain", size = 48, disab
   );
 }
 
-/** Строка списка: иконка, текст, справа значение и стрелка. */
+// строка списка: иконка, текст, справа значение и стрелка
 export function Row({
   icon,
   iconTone = "plain",
@@ -340,7 +336,7 @@ export function Row({
     </Pressable>
   );
 }
-/** Карточка-группа строк с разделителями. */
+// группа строк с разделителями
 export function List({ children }: { children: React.ReactNode }) {
   const c = useColors();
   const items = React.Children.toArray(children).filter(Boolean);
@@ -348,7 +344,7 @@ export function List({ children }: { children: React.ReactNode }) {
     <View style={{ backgroundColor: c.surface, borderRadius: radius.l, overflow: "hidden" }}>
       {items.map((child, i) => (
         <View key={i}>
-          {/* Разделитель с отступом слева, содержимое строки — без сдвига. */}
+          {/* разделитель с отступом слева, сама строка не сдвигается */}
           {i > 0 && <View style={{ height: 1, backgroundColor: c.line, marginLeft: 14 }} />}
           {child}
         </View>
@@ -357,7 +353,7 @@ export function List({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** Переключатель вариантов (чипы). */
+// чипы (выбор одного)
 export function Chips<T extends string>({ value, items, onChange, scroll = false }: { value: T; items: { value: T; label: string; icon?: IconName }[]; onChange: (v: T) => void; scroll?: boolean }) {
   const c = useColors();
   const chips = items.map((i) => {
@@ -394,7 +390,7 @@ export function Chips<T extends string>({ value, items, onChange, scroll = false
     );
   return <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>{chips}</View>;
 }
-/** Чипы с множественным выбором (филиалы сотрудника и т. п.). */
+// чипы с выбором нескольких (филиалы сотрудника и т.п.)
 export function MultiChips({ values, items, onChange, disabled }: { values: string[]; items: { value: string; label: string }[]; onChange: (v: string[]) => void; disabled?: boolean }) {
   const c = useColors();
   return (
@@ -420,7 +416,7 @@ export function MultiChips({ values, items, onChange, disabled }: { values: stri
     </View>
   );
 }
-/** Совместимость со старыми экранами: подпись + чипы. */
+// для старых экранов: подпись + чипы
 export function Choice({ label, value, items, onChange }: { label: string; value: string; items: { value: string; label: string }[]; onChange: (v: string) => void }) {
   return (
     <View style={{ gap: 8 }}>
@@ -430,7 +426,7 @@ export function Choice({ label, value, items, onChange }: { label: string; value
   );
 }
 
-/** Сегменты на всю ширину (способ оплаты, период). */
+// сегменты на всю ширину (способ оплаты, период)
 export function Segments<T extends string>({ value, items, onChange, inCard = false }: { value: T; items: { value: T; label: string; icon?: IconName }[]; onChange: (v: T) => void; inCard?: boolean }) {
   const c = useColors();
   return (
@@ -468,9 +464,9 @@ export function Segments<T extends string>({ value, items, onChange, inCard = fa
   );
 }
 
-// ───────────── Поля ─────────────
+// ---------- поля ----------
 
-/** Поле ввода. На белой карточке (inCard) — серая заливка, на фоне экрана — белая. */
+// поле ввода. на белой карточке (inCard) серое, на фоне экрана белое
 export function Field({ label, icon, right, inCard = true, ...props }: TextInputProps & { label?: string; icon?: IconName; right?: React.ReactNode; inCard?: boolean }) {
   const c = useColors();
   return (
@@ -495,7 +491,7 @@ export function Field({ label, icon, right, inCard = true, ...props }: TextInput
   );
 }
 
-/** Кнопки −/+ с количеством посередине. */
+// кнопки - и + с количеством посередине
 export function Stepper({ value, onChange, disabled, step = 1, min = 0, label }: { value: number; onChange: (n: number) => void; disabled?: boolean; step?: number; min?: number; label?: string }) {
   const c = useColors();
   const btn = (icon: IconName, next: number, a11y: string) => (
@@ -521,10 +517,8 @@ export function Stepper({ value, onChange, disabled, step = 1, min = 0, label }:
   );
 }
 
-/**
- * Цифровая клавиатура кассы: ввод суммы без системной клавиатуры.
- * value — строка в тенге («1250», «12,5»); decimals — сколько знаков после запятой можно.
- */
+// цифровая клавиатура кассы, чтобы не вылезала системная.
+// value - строка в тенге ("1250", "12,5"), decimals - сколько знаков после запятой можно
 export function Numpad({ value, onChange, decimals = 2, max = 12 }: { value: string; onChange: (v: string) => void; decimals?: number; max?: number }) {
   const c = useColors();
   const press = (k: string) => {
@@ -558,14 +552,14 @@ export function Numpad({ value, onChange, decimals = 2, max = 12 }: { value: str
     </View>
   );
 }
-/** «12 500,5» из ввода клавиатуры — для показа. */
+// "12 500,5" из ввода, для показа
 export const formatTyped = (v: string) => {
   const [int, frac] = v.split(",");
   const n = (int || "0").replace(/\B(?=(\d{3})+(?!\d))/g, " ");
   return frac === undefined ? n : `${n},${frac}`;
 };
 
-/** Крупная сумма по центру. */
+// большая сумма по центру
 export function Amount({ value, caption, color, size = 44 }: { value: string; caption?: string; color?: string; size?: number }) {
   return (
     <View style={{ alignItems: "center", gap: 2, paddingVertical: 8 }}>
@@ -581,9 +575,9 @@ export function Amount({ value, caption, color, size = 44 }: { value: string; ca
   );
 }
 
-// ───────────── Листы и состояния ─────────────
+// ---------- листы и состояния ----------
 
-/** Нижний лист поверх экрана: заголовок, содержимое и закреплённые кнопки. */
+// нижний лист поверх экрана: заголовок, контент, кнопки внизу
 export function Sheet({ open, onClose, title, children, footer, full = false }: { open: boolean; onClose: () => void; title?: string; children: React.ReactNode; footer?: React.ReactNode; full?: boolean }) {
   const c = useColors();
   const insets = useSafeAreaInsets();
@@ -611,7 +605,7 @@ export function Sheet({ open, onClose, title, children, footer, full = false }: 
   );
 }
 
-/** Ошибка под полем формы. */
+// ошибка под полем
 export function FieldError({ text }: { text?: string }) {
   const c = useColors();
   if (!text) return null;
@@ -683,7 +677,7 @@ export function Badge({ text, tone = "plain" }: { text: string; tone?: "plain" |
     </View>
   );
 }
-/** Плитка показателя: подпись и крупное значение. */
+// плитка: подпись и большое значение
 export function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
   const c = useColors();
   return (
@@ -702,7 +696,7 @@ export function Stat({ label, value, hint }: { label: string; value: string; hin
     </View>
   );
 }
-/** Пары «подпись — сумма» (итоги чека, X-отчёт). */
+// пары "подпись - сумма" (итоги чека, X-отчёт)
 export function Lines({ items }: { items: ([string, string] | [string, string, "bold" | "muted"] | null | false)[] }) {
   return (
     <View style={{ gap: 6 }}>

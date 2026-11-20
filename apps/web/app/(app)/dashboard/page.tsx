@@ -25,7 +25,7 @@ type DashT = ReturnType<typeof useDashMsg>["t"];
 const KNOWN_METHODS = ["CASH", "CARD", "KASPI_QR", "TRANSFER", "BONUS"] as const;
 const methodName = (t: DashT, m: string, label?: string) => ((KNOWN_METHODS as readonly string[]).includes(m) ? t(`m.${m as (typeof KNOWN_METHODS)[number]}`) : (label ?? m));
 const methodShort = (t: DashT, m: string) => (m === "CASH" || m === "CARD" || m === "KASPI_QR" ? t(`short.${m}`) : methodName(t, m));
-/** Подпись оси денег: «1,2 млн», «350 тыс», «900 ₸». */
+// подпись оси: "1,2 млн", "350 тыс", "900 ₸"
 const axisMoney = (t: DashT, v: number) => (v >= 100_000_00 ? (v / 100_000_00).toFixed(1).replace(".", ",") + t("mln") : v === 0 ? "0" : v >= 100_000 ? Math.round(v / 100_000) + t("thousand") : Math.round(v / 100) + " ₸");
 
 function ChartTooltip({ active, payload, label }: { active?: boolean; payload?: { dataKey: string; value: number | null }[]; label?: string }) {
@@ -87,14 +87,14 @@ interface Dashboard {
 }
 
 
-/** Изменение к прошлому периоду: «+12 %», без прошлых данных — ничего. */
+// изменение к прошлому периоду "+12 %", если прошлого нет - ничего
 function change(cur: number, prev: number): { delta?: string; tone: "ok" | "bad" | "neutral" } {
   if (!prev) return { tone: "neutral" };
   const d = (cur - prev) / prev;
   return { delta: delta(d), tone: d > 0 ? "ok" : d < 0 ? "bad" : "neutral" };
 }
 
-/** Доли для полосок: сумма → share 0..1. */
+// доли для полосок: сумма -> share 0..1
 function shares<T extends { revenue?: number; amount?: number }>(rows: T[]) {
   const total = rows.reduce((s, r) => s + (r.revenue ?? r.amount ?? 0), 0);
   return { total, rows: rows.map((r) => ({ ...r, share: total ? (r.revenue ?? r.amount ?? 0) / total : 0 })) };
@@ -121,7 +121,7 @@ function Bars({ rows }: { rows: { name: string; sub?: string; value: number; sha
   );
 }
 
-/** Настоящий обзор компании — из пробитых чеков. */
+// настоящий обзор компании по пробитым чекам
 function RealDashboard() {
   const { setDemo } = useDemo();
   const { me } = useSession();

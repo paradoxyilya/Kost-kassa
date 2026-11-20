@@ -51,7 +51,7 @@ export class ProductsController {
   @RequirePermission("catalog.product.manage")
   @ApiOperation({ summary: "Только для разработки и автотестов: 20 образцов продуктового магазина. На боевом сервере — 404" })
   samples(@Auth() auth: OrgContext) {
-    // Склад настоящей компании не наполняем выдуманными товарами: попробовать кассу — в демо-режиме веба.
+    // на проде склад компании выдуманными товарами не забиваем, посмотреть можно в демо-режиме на сайте
     if (env().NODE_ENV === "production") throw notFound("Страница");
     return this.products.addSamples(auth);
   }

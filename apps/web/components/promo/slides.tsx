@@ -6,13 +6,13 @@ import { ArrowRight, BarChart3, Barcode, Bot, Check, Gift, Package, QrCode, Rece
 import { PROMO, type PromoLink } from "./content";
 import s from "./promo.module.css";
 
-/** Состояние слайда: активен ли он и идут ли анимации (слайдер на экране, вкладка видна, движение разрешено). */
+// состояние слайда: активен ли и крутятся ли анимации (на экране, вкладка видна, анимация разрешена)
 export const SlideState = createContext({ active: false, running: false });
 
 type Vars = CSSProperties & Record<`--${string}`, string | number>;
 const v = (o: Record<string, string | number>) => o as Vars;
 
-// ───────── Общие детали ─────────
+// --- общее ---
 
 function Background({ warm, grid }: { warm?: boolean; grid?: boolean }) {
   return (
@@ -30,7 +30,7 @@ function Background({ warm, grid }: { warm?: boolean; grid?: boolean }) {
   );
 }
 
-// [left, bottom, size, duration, delay, drift] — фиксированные значения: одинаково на сервере и в браузере.
+// [left, bottom, size, duration, delay, drift] - фиксированные, чтобы на сервере и в браузере совпадало
 const PARTICLES: [string, string, number, number, number, number][] = [
   ["8%", "10%", 3, 13, 0, 18],
   ["22%", "4%", 4, 16, 3, -12],
@@ -43,7 +43,7 @@ const PARTICLES: [string, string, number, number, number, number][] = [
 
 function CtaLink({ link, primary, onGlow }: { link: PromoLink; primary?: boolean; onGlow?: boolean }) {
   const ref = useRef<HTMLAnchorElement>(null);
-  // Подсветка следует за курсором: пишем координаты в CSS-переменные напрямую, без перерисовки React.
+  // подсветка за курсором: пишу координаты прямо в css переменные, без ререндера реакта
   const move = (e: React.PointerEvent) => {
     const el = ref.current;
     if (!el || !onGlow) return;
@@ -97,7 +97,7 @@ function Phone({ children }: { children: ReactNode }) {
   );
 }
 
-/** Плавный счётчик: считает до значения, пока слайд активен. */
+// счётчик плавно докручивает до значения пока слайд активен
 function useCountTo(target: number, ms = 1100) {
   const { active, running } = useContext(SlideState);
   const [val, setVal] = useState(target);
@@ -124,7 +124,7 @@ function useCountTo(target: number, ms = 1100) {
   return val;
 }
 
-/** Перебирает значения раз в period мс — только на активном слайде. */
+// перебирает значения раз в period мс, только на активном слайде
 function useCycle<T>(values: readonly T[], period: number) {
   const { active, running } = useContext(SlideState);
   const [i, setI] = useState(0);
@@ -138,7 +138,7 @@ function useCycle<T>(values: readonly T[], period: number) {
 
 const fmt = (n: number) => n.toLocaleString("ru-RU").replace(/ /g, " ");
 
-// ───────── 1. Главный баннер ─────────
+// --- 1. главный баннер ---
 
 export function HeroSlide() {
   const c = PROMO.hero;
@@ -185,7 +185,7 @@ export function HeroSlide() {
   );
 }
 
-/** Экран кассы: строки чека добавляются, кнопка «Оплатить» нажимается, появляется пробитый чек. Цикл 10 с. */
+// экран кассы: добавляются строки, жмётся "Оплатить", вылезает чек. цикл 10 сек
 function PosScreen() {
   const lines: [string, string, string, string][] = [
     ["Молоко 3,2 % 1 л", "× 2", "1 120", "#e3ede8"],
@@ -233,7 +233,7 @@ function PosScreen() {
   );
 }
 
-// ───────── 2. Возможности: ноутбук с аналитикой ─────────
+// --- 2. ноутбук с аналитикой ---
 
 const TABS = ["Сегодня", "Неделя", "Месяц"] as const;
 const KPI_SETS = [
@@ -251,7 +251,7 @@ export function FeaturesSlide() {
   const rec = useCountTo(k.rec, 900);
   const tiltRef = useRef<HTMLDivElement>(null);
 
-  // Лёгкий наклон ноутбука за курсором (только мышь; на телефонах и при сниженной анимации — без наклона).
+  // ноутбук чуть наклоняется за мышкой (на телефоне и с reduced motion не наклоняется)
   const onMove = (e: React.PointerEvent) => {
     const el = tiltRef.current;
     if (!el || e.pointerType !== "mouse" || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -373,9 +373,9 @@ export function FeaturesSlide() {
   );
 }
 
-// ───────── 3. Интеграции: центр и узлы ─────────
+// --- 3. интеграции ---
 
-// Координаты в системе viewBox 600×400; узлы ставятся в те же точки в процентах.
+// координаты в viewBox 600x400, узлы ставлю в те же точки в процентах
 const NODES = [
   { x: 92, y: 70, icon: <ScanLine size={15} />, label: "Сканер штрихкодов" },
   { x: 510, y: 62, icon: <Barcode size={15} />, label: "Нацкаталог товаров" },
@@ -399,7 +399,7 @@ export function IntegrationsSlide() {
   const [motion, setMotion] = useState(true);
 
   useEffect(() => setMotion(!matchMedia("(prefers-reduced-motion: reduce)").matches), []);
-  // SMIL-анимации точек ставим на паузу вместе со слайдом.
+  // SMIL анимации точек тоже ставим на паузу вместе со слайдом
   useEffect(() => {
     const svg = svgRef.current;
     if (!svg) return;
@@ -469,7 +469,7 @@ export function IntegrationsSlide() {
   );
 }
 
-// ───────── 4. Призыв к действию ─────────
+// --- 4. призыв ---
 
 export function CtaSlide() {
   const c = PROMO.cta;

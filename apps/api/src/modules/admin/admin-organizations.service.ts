@@ -9,11 +9,8 @@ import { AdminAuditService } from "./admin-audit.service";
 
 const DAY = 86_400_000;
 
-/**
- * Компании (арендаторы) глазами администратора платформы.
- * Работает с базовым клиентом Prisma без фильтра по организации — поэтому доступен только через @Roles("SUPERADMIN").
- * Данные компаний здесь только читаются; меняются лишь статус, тариф и роли сотрудников — и всё пишется в журнал.
- */
+// компании для админа платформы. тут обычный prisma без фильтра по компании,
+// поэтому только для SUPERADMIN. данные компаний только читаем, меняем статус, тариф и роли - и всё в журнал
 @Injectable()
 export class AdminOrganizationsService {
   constructor(
@@ -74,7 +71,7 @@ export class AdminOrganizationsService {
     return org;
   }
 
-  /** Системные роли, появившиеся после создания компании (например, «Бухгалтер»), досоздаются при обращении. */
+  // если системную роль добавили позже (типа "Бухгалтер"), досоздаём её тут
   private async ensureSystemRoles(organizationId: string) {
     await this.prisma.role.createMany({
       data: SYSTEM_ROLES.map((r) => ({ organizationId, name: r.name, isSystem: true, permissions: r.permissions })),
@@ -153,7 +150,7 @@ export class AdminOrganizationsService {
     });
   }
 
-  /** Смена тарифа: оплаченный период в месяцах, продление пробного периода или бесплатный тариф. */
+  // смена тарифа: оплата на N месяцев, продлить пробный или на бесплатный
   async setPlan(auth: AuthContext, id: string, input: { plan: "FREE" | "STANDARD" | "UNLIMITED"; months?: number; trialDays?: number; reason?: string }) {
     await this.find(id);
     if (input.plan !== "FREE" && !input.months && !input.trialDays) {
@@ -201,7 +198,7 @@ export class AdminOrganizationsService {
     });
   }
 
-  /** Годовая выручка платформы по активным оплаченным подпискам (пробные не считаются). */
+  // выручка платформы за год по оплаченным подпискам (пробные не считаю)
   async arr(): Promise<{ arr: number; mrr: number; paying: number }> {
     const subs = await this.prisma.subscription.findMany({
       where: { status: "ACTIVE", organization: { deletedAt: null, status: { not: "BLOCKED" } }, OR: [{ currentPeriodEnd: null }, { currentPeriodEnd: { gt: new Date() } }] },

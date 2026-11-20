@@ -15,7 +15,7 @@ const sizes: Record<Size, string> = {
   sm: "h-8 px-3 text-sm gap-1.5",
   md: "h-10 px-4 text-base gap-2",
   lg: "h-12 px-5 text-md gap-2",
-  xl: "h-14 px-6 text-md gap-3", // касса: крупная зона нажатия
+  xl: "h-14 px-6 text-md gap-3", // для кассы, чтобы пальцем попадать
 };
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {

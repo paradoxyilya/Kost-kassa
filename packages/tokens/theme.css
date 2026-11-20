@@ -1,31 +1,29 @@
-/*
- * Kassa — дизайн-токены.
- * Направление: «спокойный инструмент». Тёплая бумага, почти чёрный текст,
- * один акцент (глубокий зелёный), линии 1px вместо теней.
- * Подключается после `@import "tailwindcss"`.
- */
+/* токены дизайна Kassa.
+   хотел чтобы было спокойно: тёплый фон как бумага, почти чёрный текст,
+   один акцент (тёмно-зелёный), вместо теней линии 1px.
+   подключать после `@import "tailwindcss"` */
 
 :root {
-  /* Поверхности */
+  /* фоны */
   --bg: #f7f6f3;
   --surface: #fdfdfb;
   --sunken: #efede8;
   --line: #e4e1da;
   --line-strong: #cdc9bf;
 
-  /* Текст */
+  /* текст */
   --ink: #1a1a18;
   --ink-2: #55534d;
   --ink-3: #8b887f;
 
-  /* Акцент */
+  /* акцент */
   --accent: #1f5e4b;
   --accent-hover: #184c3c;
   --accent-soft: #e3ede8;
   --accent-ink: #1f5e4b;
   --on-accent: #ffffff;
 
-  /* Статусы — приглушённые */
+  /* статусы, приглушённые */
   --ok: #2e6b50;
   --ok-soft: #e2eee7;
   --warn: #8f6410;
@@ -72,7 +70,7 @@
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 @theme inline {
-  /* Палитра Tailwind по умолчанию отключена: доступны только токены системы. */
+  /* стандартную палитру tailwind выключил, только наши токены */
   --color-*: initial;
   --color-transparent: transparent;
   --color-current: currentColor;
@@ -99,11 +97,11 @@
   --color-info-soft: var(--info-soft);
   --color-overlay: var(--overlay);
 
-  /* Шрифты */
+  /* шрифты */
   --font-sans: "Onest Variable", "Onest", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, monospace;
 
-  /* Шкала размеров: 12 · 13 · 14 · 16 · 20 · 28 · 40 · 56 · 76 */
+  /* размеры: 12 13 14 16 20 28 40 56 76 */
   --text-*: initial;
   --text-xs: 0.75rem;
   --text-xs--line-height: 1rem;
@@ -124,14 +122,14 @@
   --text-4xl: 4.75rem;
   --text-4xl--line-height: 4.75rem;
 
-  /* Скругления 6–10px */
+  /* скругления 6-10px */
   --radius-*: initial;
   --radius-sm: 6px;
   --radius-md: 8px;
   --radius-lg: 10px;
   --radius-full: 9999px;
 
-  /* Тень одна — только для всплывающих слоёв. */
+  /* тень одна, только для всплывашек */
   --shadow-*: initial;
   --shadow-pop: 0 12px 32px -12px rgb(26 26 24 / 0.22);
 
@@ -192,12 +190,12 @@
 }
 
 @layer utilities {
-  /* Суммы и количества: цифры одной ширины, столбцы не «пляшут» */
+  /* суммы и количества: цифры одной ширины, чтобы столбцы не прыгали */
   .num {
     font-variant-numeric: tabular-nums;
     font-feature-settings: "tnum";
   }
-  /* Артикулы, штрихкоды, номера чеков, фискальные признаки */
+  /* артикулы, штрихкоды, номера чеков, фискальные признаки */
   .code {
     font-family: var(--font-mono);
     font-size: 0.92em;

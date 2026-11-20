@@ -16,7 +16,7 @@ import { SettingsService } from "../../infra/settings.service";
 import { OrganizationDetails, OrganizationsService } from "../organizations/organizations.service";
 import { RequestMeta, TokenPair, TokensService } from "./tokens.service";
 
-/** Хэш одноразового кода из письма: HMAC с секретом приложения, код в базе открытым не хранится. */
+// хэш кода из письма (HMAC с секретом), сам код в базе не храню
 export const otpCodeHash = (crypto: CryptoService, email: string, code: string) => crypto.hmac(`otp:${email}:${code}`);
 
 interface PendingRegistration {
@@ -55,7 +55,7 @@ export class AuthService {
     return otpCodeHash(this.crypto, email, code);
   }
 
-  /** Лимиты на один адрес: не чаще раза в минуту и не больше пяти кодов в час. */
+  // на один адрес: не чаще раза в минуту и не больше 5 кодов в час
   private async assertCodeRate(email: string, purpose: OtpPurpose) {
     const since = new Date(Date.now() - 3_600_000);
     const recent = await this.prisma.otpCode.findMany({ where: { destination: email, purpose, createdAt: { gte: since } }, orderBy: { createdAt: "desc" }, select: { createdAt: true } });
@@ -77,7 +77,7 @@ export class AuthService {
     }
   }
 
-  /** Отправляет код входа. Для нового и существующего адреса ответ одинаков. Нужна капча: письма — главный канал для спама. */
+  // шлём код входа. ответ одинаковый для любого адреса. капча обязательна, письма - главная дыра для спама
   async requestCode(email: string, locale: Locale | undefined, captchaToken: string | undefined, meta: RequestMeta): Promise<{ resendInSec: number; expiresInMin: number }> {
     await this.captcha.verify(captchaToken, meta.ip, "login");
     await this.assertCodeRate(email, "LOGIN");
@@ -92,7 +92,7 @@ export class AuthService {
     return { resendInSec: RESEND_AFTER_SEC, expiresInMin: env().OTP_TTL_MIN };
   }
 
-  /** Находит последний неиспользованный код, считает попытки и гасит его. Общая часть входа и регистрации. */
+  // ищем последний неиспользованный код, считаем попытки, гасим. общее для входа и регистрации
   private async consumeCode(email: string, code: string, purpose: OtpPurpose, beforeConsume?: () => Promise<void>) {
     const otp = await this.prisma.otpCode.findFirst({ where: { destination: email, purpose, consumedAt: null }, orderBy: { createdAt: "desc" } });
     if (!otp || otp.expiresAt < new Date()) throw new AppError("code_expired", "Код устарел. Запросите новый.");
@@ -102,19 +102,17 @@ export class AuthService {
       const left = MAX_ATTEMPTS - otp.attempts - 1;
       throw new AppError("code_invalid", left > 0 ? `Код не подошёл. Осталось попыток: ${left}.` : "Код не подошёл. Запросите новый.", HttpStatus.BAD_REQUEST, { attemptsLeft: left });
     }
-    // Код верный; проверка может остановить вход, не сжигая код (например, чтобы переспросить человека).
+    // код верный, но проверка может остановить вход и не сжечь код (например чтобы переспросить)
     await beforeConsume?.();
-    // Гасим условно: при двух одновременных запросах с верным кодом пройдёт только один.
+    // гасим с условием, чтобы из двух одновременных запросов прошёл один
     const { count } = await this.prisma.otpCode.updateMany({ where: { id: otp.id, consumedAt: null }, data: { consumedAt: new Date() } });
     if (count === 0) throw new AppError("code_expired", "Код уже использован. Запросите новый.");
     return otp;
   }
 
-  /**
-   * Вход по коду. На незнакомый адрес аккаунт создаётся только с createAccount: true — иначе опечатка в почте
-   * молча заводила новый пустой аккаунт. Ответ «аккаунта нет» отдаётся лишь после верного кода, то есть только
-   * владельцу ящика, — по нему нельзя перебором узнать, кто зарегистрирован. Код при этом не гасится.
-   */
+  // вход по коду. на незнакомый адрес аккаунт создаём только если createAccount: true,
+  // а то опечатался в почте и получил новый пустой аккаунт (у меня так и было).
+  // "аккаунта нет" говорим только после верного кода, т.е. хозяину ящика, перебором не узнать. код не гасим
   async verifyCode(email: string, code: string, meta: RequestMeta, createAccount = false): Promise<LoginResult> {
     await this.consumeCode(email, code, "LOGIN", async () => {
       if (createAccount) return;
@@ -130,17 +128,15 @@ export class AuthService {
     return this.afterFirstFactor(user, meta);
   }
 
-  // ── Регистрация компании с паролем ──
+  // регистрация компании с паролем
 
-  /**
-   * Шаг 1: проверяет капчу и данные, отправляет код на почту. Пользователь и компания ещё не создаются —
-   * данные формы (с уже захэшированным паролем) лежат зашифрованными рядом с кодом до подтверждения.
-   * Ответ одинаков для свободного и занятого адреса: на занятый уходит письмо «вы уже зарегистрированы».
-   */
+  // шаг 1: капча, проверка данных, код на почту. юзера и компанию пока не создаём,
+  // форма (пароль уже в хэше) лежит зашифрованной рядом с кодом.
+  // ответ одинаковый для занятой и свободной почты, на занятую уходит "вы уже зарегистрированы"
   async register(input: RegisterInput, meta: RequestMeta): Promise<{ resendInSec: number; expiresInMin: number }> {
     const ok = { resendInSec: RESEND_AFTER_SEC, expiresInMin: env().OTP_TTL_MIN };
     await this.captcha.verify(input.captchaToken, meta.ip, "register");
-    // Скрытое поле заполняют только боты: делаем вид, что всё прошло, но ничего не отправляем.
+    // скрытое поле заполняют только боты: говорим ок, но ничего не шлём
     if (input.website) return ok;
     if (!(await this.settings.get()).registrationOpen) {
       throw new AppError("registration_closed", "Регистрация новых компаний временно закрыта. Попробуйте позже.", HttpStatus.SERVICE_UNAVAILABLE);
@@ -152,7 +148,7 @@ export class AuthService {
     const expiresAt = new Date(Date.now() + env().OTP_TTL_MIN * 60_000);
     const existing = await this.prisma.user.findUnique({ where: { email: input.email }, select: { id: true } });
     if (existing) {
-      // Строка кода нужна только для лимитов; подобрать её нельзя — хэш от случайного значения.
+      // эта строка только для лимитов, подобрать нельзя - хэш от рандома
       await this.prisma.otpCode.create({ data: { destination: input.email, purpose: "REGISTER", codeHash: this.crypto.hmac(this.crypto.randomToken()), expiresAt, consumedAt: new Date() } });
       await this.deliver(() => this.mail.sendAccountExists(input.email, locale));
       return ok;
@@ -188,7 +184,7 @@ export class AuthService {
     return ok;
   }
 
-  /** Шаг 2: верный код → в одной транзакции пользователь, компания со всем нужным для первого чека, вход. */
+  // шаг 2: код верный -> в одной транзакции юзер, компания со всем для первого чека, и сразу вход
   async registerConfirm(email: string, code: string, meta: RequestMeta): Promise<LoginResult> {
     const otp = await this.consumeCode(email, code, "REGISTER");
     if (!otp.payload) throw new AppError("code_expired", "Код устарел. Запросите новый.");
@@ -198,7 +194,7 @@ export class AuthService {
       if (await tx.user.findUnique({ where: { email }, select: { id: true } })) {
         throw new AppError("already_registered", "Этот адрес уже зарегистрирован. Войдите по паролю или коду из письма.", HttpStatus.CONFLICT);
       }
-      // Телефон уникален среди пользователей; если он занят, он остаётся только в реквизитах компании.
+      // телефон у юзеров уникальный, если занят - оставляем его только в реквизитах компании
       const phoneTaken = await tx.user.findUnique({ where: { phone: data.phone }, select: { id: true } });
       const user = await tx.user.create({
         data: { email, fullName: data.fullName, phone: phoneTaken ? null : data.phone, passwordHash: data.passwordHash, locale: data.locale, emailVerifiedAt: new Date() },
@@ -209,36 +205,32 @@ export class AuthService {
     return this.completeLogin(userId, meta);
   }
 
-  // ── Восстановление пароля ──
+  // восстановление пароля
 
-  /**
-   * Шаг 1: код на почту. Ответ одинаков, есть аккаунт или нет, — по нему нельзя узнать, зарегистрирован ли адрес.
-   * На несуществующий адрес письмо не уходит: иначе форму можно использовать для спама чужих ящиков.
-   */
+  // шаг 1: код на почту. ответ одинаковый есть аккаунт или нет.
+  // на несуществующий адрес письмо не шлём, иначе формой можно спамить чужие ящики
   async forgotPassword(email: string, locale: Locale | undefined, captchaToken: string, meta: RequestMeta): Promise<{ resendInSec: number; expiresInMin: number }> {
     const ok = { resendInSec: RESEND_AFTER_SEC, expiresInMin: env().OTP_TTL_MIN };
     await this.captcha.verify(captchaToken, meta.ip, "reset");
     await this.assertCodeRate(email, "PASSWORD_RESET");
-    // Лимит писем с IP — до проверки адреса, иначе по ответу 429 можно отличить существующий аккаунт.
+    // лимит с IP проверяем до адреса, а то по 429 можно понять что аккаунт есть
     this.abuse.assertCanSendMail(meta.ip);
     const expiresAt = new Date(Date.now() + env().OTP_TTL_MIN * 60_000);
     const user = await this.prisma.user.findUnique({ where: { email }, select: { locale: true, deletedAt: true } });
     if (!user || user.deletedAt) {
-      // Запись нужна только для лимитов; код из неё не подобрать — хэш от случайного значения, и она уже погашена.
+      // запись только для лимитов, код из неё не подобрать (хэш от рандома, и она уже погашена)
       await this.prisma.otpCode.create({ data: { destination: email, purpose: "PASSWORD_RESET", codeHash: this.crypto.hmac(this.crypto.randomToken()), expiresAt, consumedAt: new Date() } });
       return ok;
     }
     const code = this.crypto.otp();
     await this.prisma.otpCode.create({ data: { destination: email, purpose: "PASSWORD_RESET", codeHash: this.codeHash(email, code), expiresAt } });
-    // Письмо уходит в фоне: время ответа не зависит от того, есть ли аккаунт.
+    // письмо шлём в фоне, чтобы по времени ответа нельзя было понять есть аккаунт или нет
     void this.mail.sendOtp(email, code, user.locale ?? locale ?? "ru", "reset").catch((e: unknown) => this.logger.warn(`Письмо со сменой пароля не ушло на ${email}: ${e instanceof Error ? e.message : e}`));
     return ok;
   }
 
-  /**
-   * Шаг 2: верный код → новый пароль. Все прежние сессии на всех устройствах закрываются —
-   * если пароль меняют из-за взлома, злоумышленник теряет доступ сразу. Двухфакторная защита сохраняется.
-   */
+  // шаг 2: код верный -> новый пароль. все старые сессии на всех устройствах рубим,
+  // если меняют из-за взлома - тот кто влез сразу вылетит. 2FA остаётся как была
   async resetPassword(email: string, code: string, password: string, meta: RequestMeta): Promise<LoginResult> {
     await this.consumeCode(email, code, "PASSWORD_RESET");
     const user = await this.prisma.user.findUnique({ where: { email } });
@@ -249,13 +241,13 @@ export class AuthService {
     return this.afterFirstFactor(user, meta);
   }
 
-  // ── Пароль ──
+  // пароль
 
   private hashPassword(password: string) {
     return argon2.hash(password, { type: argon2.argon2id, memoryCost: 19_456, timeCost: 2, parallelism: 1 });
   }
 
-  /** Хэш-пустышка: для несуществующего адреса тратим столько же времени, чтобы по задержке нельзя было узнать, есть ли аккаунт. */
+  // пустой хэш: для несуществующего адреса тратим столько же времени, иначе по задержке видно есть ли аккаунт
   private dummyHash?: Promise<string>;
 
   async passwordLogin(email: string, password: string, meta: RequestMeta): Promise<LoginResult> {
@@ -287,7 +279,7 @@ export class AuthService {
   }
 
   private async completeLogin(userId: string, meta: RequestMeta): Promise<LoginResult> {
-    // Первый вход приглашённого сотрудника подтверждает приглашение.
+    // приглашённый сотрудник первый раз зашёл = принял приглашение
     await this.prisma.membership.updateMany({ where: { userId, status: "INVITED", deletedAt: null }, data: { status: "ACTIVE", hiredAt: new Date() } });
     await this.prisma.user.update({ where: { id: userId }, data: { lastLoginAt: new Date() } });
     const membership = await this.prisma.membership.findFirst({
@@ -312,7 +304,7 @@ export class AuthService {
     return { accessToken, expiresIn: env().ACCESS_TTL_SEC, me: await this.me(auth.userId, organizationId) };
   }
 
-  /** Всё, что нужно клиенту после входа: пользователь, текущая компания, права, тариф. */
+  // всё что нужно фронту после входа: юзер, компания, права, тариф
   async me(userId: string, organizationId: string | null) {
     const user = await this.prisma.user.findUniqueOrThrow({
       where: { id: userId },
@@ -345,7 +337,7 @@ export class AuthService {
     };
   }
 
-  // ── Двухфакторная защита (TOTP) ──
+  // 2FA (TOTP)
 
   async twoFactorSetup(userId: string) {
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
@@ -371,10 +363,8 @@ export class AuthService {
     return { twoFactorEnabled: false };
   }
 
-  /**
-   * Задать или сменить пароль. Если пароль уже есть — нужен текущий: иначе любой, у кого в руках
-   * открытое приложение, сменил бы пароль и забрал аккаунт. Остальные сессии после смены закрываются.
-   */
+  // поставить или сменить пароль. если пароль уже есть, просим текущий,
+  // а то кто угодно с открытым приложением сменит и заберёт аккаунт. остальные сессии потом закрываем
   async setPassword(auth: AuthContext, password: string, currentPassword?: string) {
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: auth.userId }, select: { passwordHash: true } });
     if (user.passwordHash) {
@@ -387,7 +377,7 @@ export class AuthService {
     return { hasPassword: true };
   }
 
-  /** Имя и телефон в профиле. */
+  // имя и телефон
   async updateProfile(auth: AuthContext, input: UpdateProfileInput) {
     const data: Prisma.UserUpdateInput = {};
     if (input.fullName !== undefined) data.fullName = input.fullName;
@@ -401,7 +391,7 @@ export class AuthService {
     return this.me(auth.userId, auth.orgId);
   }
 
-  /** Выйти на всех устройствах, кроме этого (потерянный телефон, чужой компьютер). */
+  // выйти везде кроме этого устройства (потерял телефон и т.п.)
   async logoutOthers(auth: AuthContext) {
     const count = await this.tokens.revokeOthers(auth.userId, auth.sessionId);
     return { revoked: count };

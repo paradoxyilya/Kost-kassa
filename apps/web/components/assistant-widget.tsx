@@ -25,7 +25,7 @@ interface ConversationView {
   operatorName: string | null;
   messages: Msg[];
 }
-/** Как часто проверять ответ оператора, пока окно открыто, и новые ответы, пока закрыто. */
+// как часто проверять ответ оператора: когда окно открыто и когда закрыто
 const POLL_OPEN_MS = 4000;
 const POLL_CLOSED_MS = 20_000;
 interface Conversation {
@@ -39,14 +39,14 @@ interface Status {
   configured: boolean;
   remainingToday: number;
   dailyLimit: number;
-  /** Активное обращение к оператору (ждёт или идёт переписка) и сколько ответов не прочитано. */
+  // открытое обращение к оператору и сколько ответов не прочитано
   support: { conversationId: string; status: SupportStatus; unread: number } | null;
 }
 
-/** Подсказки по странице: ключи словаря q.<страница>.<0..2>. */
+// подсказки по странице, ключи q.<страница>.<0..2>
 const SUGGESTIONS = { "/pos": "pos", "/stock": "stock", "/settings": "settings", default: "default" } as const;
 
-/** Ответ помощника в Markdown. Сырой HTML не рендерится (по умолчанию в react-markdown) — защита от XSS. */
+// ответ бота в markdown. сырой html react-markdown не рендерит, так что XSS не пролезет
 const Markdown = memo(function Markdown({ text }: { text: string }) {
   return (
     <div className="assistant-md text-base leading-relaxed text-ink [&_a]:text-accent-ink [&_a]:underline [&_code]:rounded [&_code]:bg-sunken [&_code]:px-1 [&_code]:py-0.5 [&_code]:text-sm [&_li]:mt-1 [&_ol]:list-decimal [&_ol]:pl-5 [&_p+p]:mt-2 [&_p]:my-1 [&_pre]:my-2 [&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:bg-sunken [&_pre]:p-3 [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_strong]:font-semibold [&_table]:my-2 [&_table]:w-full [&_table]:text-sm [&_td]:border [&_td]:border-line [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:border-line [&_th]:px-2 [&_th]:py-1 [&_ul]:list-disc [&_ul]:pl-5">
@@ -71,10 +71,8 @@ function Typing() {
   );
 }
 
-/**
- * ИИ-помощник: кнопка в углу экрана и окно чата. Ответ приходит потоком (SSE) и печатается по мере генерации.
- * На телефоне окно занимает весь экран.
- */
+// помощник: кнопка в углу и окно чата. ответ идёт потоком (SSE) и печатается по ходу.
+// на телефоне окно на весь экран
 export function AssistantWidget({ className }: { className?: string }) {
   const pathname = usePathname();
   const qc = useQueryClient();
@@ -96,7 +94,7 @@ export function AssistantWidget({ className }: { className?: string }) {
   const { t, dateLocale } = useAssistMsg();
 
   const supportActive = supportStatus === "WAITING" || supportStatus === "OPEN";
-  // Пока окно закрыто — изредка проверяем, не ответил ли оператор (значок на кнопке).
+  // окно закрыто - иногда проверяем не ответил ли оператор (значок на кнопке)
   const status = useQuery({ queryKey: ["assistant", "status"], queryFn: () => api<Status>("/assistant/status"), staleTime: 15_000, refetchInterval: open ? false : POLL_CLOSED_MS });
   const pendingSupport = status.data?.support ?? null;
   const history = useQuery({ queryKey: ["assistant", "conversations"], queryFn: () => api<Conversation[]>("/assistant/conversations"), enabled: open && view === "history" });
@@ -104,7 +102,7 @@ export function AssistantWidget({ className }: { className?: string }) {
   const pageKey = SUGGESTIONS[(Object.keys(SUGGESTIONS) as (keyof typeof SUGGESTIONS)[]).find((k) => pathname === k || pathname.startsWith(k + "/")) ?? "default"];
   const suggestions = ([0, 1, 2] as const).map((i) => t(`q.${pageKey}.${i}`));
 
-  // Автопрокрутка вниз — пока пользователь сам не прокрутил вверх, чтобы перечитать.
+  // скроллим вниз сами, пока человек не прокрутил вверх почитать
   useEffect(() => {
     const el = listRef.current;
     if (el && stickToBottom.current) el.scrollTop = el.scrollHeight;
@@ -151,13 +149,13 @@ export function AssistantWidget({ className }: { className?: string }) {
     }
   };
 
-  // Открыли окно, а оператор уже ответил (или ждём его) — сразу показываем это обращение.
+  // открыли окно, а оператор уже ответил (или ждём его) - сразу показываем
   useEffect(() => {
     if (open && !conversationId && pendingSupport) void openConversation(pendingSupport.conversationId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, pendingSupport?.conversationId]);
 
-  // Пока идёт переписка с оператором и окно открыто — подтягиваем новые сообщения.
+  // пока идёт чат с оператором и окно открыто - тянем новые сообщения
   useEffect(() => {
     if (!open || view !== "chat" || !conversationId || !supportActive) return;
     const timer = setInterval(() => {
@@ -196,7 +194,7 @@ export function AssistantWidget({ className }: { className?: string }) {
     }
   }
 
-  /** Сообщение оператору: обычный запрос, без потока — ответ придёт при следующей проверке. */
+  // сообщение оператору обычным запросом, без потока, ответ придёт при следующей проверке
   async function sendToOperator(message: string) {
     if (!conversationId) return;
     setInput("");
@@ -248,11 +246,11 @@ export function AssistantWidget({ className }: { className?: string }) {
         ctrl.signal,
       );
     } catch (e) {
-      // Ошибка до начала ответа (лимит, выключен, нет связи): убираем пустой ответ, показываем причину.
+      // ошибка ещё до ответа (лимит, выключен, нет связи): пустой ответ убираем, пишем причину
       setMessages((all) => all.filter((m) => m.id !== botId && m.id !== userMsg.id));
       setError(e instanceof ApiError ? e.message : t("sendFailed"));
       if (!(e instanceof ApiError && e.code === "validation")) setInput(message);
-      // Оператор уже подключён в другой вкладке — переключаемся на переписку с ним.
+      // оператор уже подключён в другой вкладке - переключаемся на чат с ним
       if (e instanceof ApiError && e.code === "support_active" && conversationId) void openConversation(conversationId);
     } finally {
       setStreaming(false);

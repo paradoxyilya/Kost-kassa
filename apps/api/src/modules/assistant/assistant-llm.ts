@@ -7,17 +7,17 @@ type Event = Anthropic.Beta.Messages.BetaRawMessageStreamEvent;
 type Final = Anthropic.Beta.Messages.BetaMessage;
 type AssistantSettings = SystemSettings["assistant"];
 
-/** Поток ответа модели — то, что нужно сервису: события, итоговое сообщение, отмена. */
+// поток ответа модели: события, итог, отмена
 export interface LlmStream extends AsyncIterable<Event> {
   finalMessage(): Promise<Final>;
   abort(): void;
 }
 
 const TIMEOUT_MS = 90_000;
-/** Сколько ждать начала ответа, прежде чем переключиться на резервную модель. */
+// сколько ждём начала ответа, потом переключаемся на запасную модель
 const firstByteTimeoutMs = () => Number(process.env.ASSISTANT_FIRST_BYTE_TIMEOUT_MS) || 20_000;
 
-/** Ключ провайдера из окружения. В базе ключи не хранятся. */
+// ключ провайдера берём из env, в базе ключей нет
 function providerKey(s: Pick<AssistantSettings, "provider">): string | undefined {
   const env = assistantProvider(s.provider).keyEnv;
   return env ? process.env[env] || undefined : undefined;
@@ -27,7 +27,7 @@ function baseUrl(s: Pick<AssistantSettings, "provider" | "baseUrl">): string {
   return (s.provider === "custom" ? s.baseUrl : (assistantProvider(s.provider).baseUrl ?? "")).replace(/\/+$/, "");
 }
 
-/** Текст system prompt из блоков Anthropic (кэш-метки для OpenAI-совместимых сервисов не нужны). */
+// system prompt из блоков anthropic (кэш-метки openai-подобным не нужны)
 function systemText(system: LlmStreamParams["system"]): string {
   if (!system) return "";
   return typeof system === "string" ? system : system.map((b) => b.text).join("\n\n");
@@ -38,31 +38,27 @@ function messageText(content: Anthropic.Beta.Messages.BetaMessageParam["content"
   return typeof content === "string" ? content : content.map((b) => ("text" in b && typeof b.text === "string" ? b.text : "")).join("");
 }
 
-/** Ошибка HTTP провайдера → тот же класс ошибки SDK, что и у Claude: сервис объясняет их пользователю одинаково. */
+// http ошибку провайдера превращаю в такую же ошибку как у Claude SDK, чтобы обрабатывать одинаково
 async function httpError(res: Response): Promise<Error> {
   const body = (await res.json().catch(() => ({}))) as { error?: { message?: string } | string };
   const message = typeof body.error === "string" ? body.error : (body.error?.message ?? `HTTP ${res.status}`);
   return Anthropic.APIError.generate(res.status, body, message, res.headers);
 }
 
-/**
- * Поток OpenAI-совместимого /chat/completions (Gemini, Groq, OpenRouter, Ollama…), приведённый к событиям SDK Anthropic:
- * текст приходит как content_block_delta/text_delta, в конце — итог с причиной остановки и токенами.
- */
+// поток от openai-совместимого /chat/completions (Gemini, Groq, OpenRouter, Ollama...)
+// переделываю в события как у SDK anthropic: текст кусками, в конце итог с токенами
 function openAiCompatibleStream(s: AssistantSettings, params: LlmStreamParams): LlmStream {
   const ctrl = new AbortController();
   let resolveFinal!: (m: Final) => void;
   let rejectFinal!: (e: unknown) => void;
   const final = new Promise<Final>((res, rej) => ((resolveFinal = res), (rejectFinal = rej)));
-  final.catch(() => {}); // ошибку получит итерация; без этого — unhandled rejection
+  final.catch(() => {}); // ошибку и так получит цикл, без этого будет unhandled rejection
 
   async function* events(): AsyncGenerator<Event> {
     const key = providerKey(s);
     const timeout = AbortSignal.timeout(TIMEOUT_MS);
-    /**
-     * Запрос к модели. Если задан headerTimeoutMs и сервис за это время не начал отвечать — считаем модель перегруженной
-     * (бесплатные тарифы под нагрузкой могут молчать минутами) и возвращаем 503, чтобы переключиться на резервную.
-     */
+    // если за headerTimeoutMs модель не начала отвечать - считаем что она перегружена
+    // (бесплатные под нагрузкой могут молчать минутами), отдаём 503 и идём на запасную
     const request = async (model: string, headerTimeoutMs?: number): Promise<Response> => {
       const attempt = new AbortController();
       const timer = headerTimeoutMs ? setTimeout(() => attempt.abort(), headerTimeoutMs) : undefined;
@@ -94,7 +90,7 @@ function openAiCompatibleStream(s: AssistantSettings, params: LlmStreamParams): 
       const fallback = s.fallbackModel?.trim();
       const canFallback = !!fallback && fallback !== usedModel;
       res = await request(usedModel, canFallback ? firstByteTimeoutMs() : undefined);
-      // Основная модель перегружена, упёрлась в лимит или молчит, а ответ ещё не начат — пробуем запасную.
+      // основная лежит / лимит / молчит, а ответ ещё не пошёл - пробуем запасную
       if ((res.status === 503 || res.status === 429) && canFallback) {
         await res.body?.cancel().catch(() => {});
         usedModel = fallback!;
@@ -158,15 +154,13 @@ function openAiCompatibleStream(s: AssistantSettings, params: LlmStreamParams): 
   return { [Symbol.asyncIterator]: () => events(), finalMessage: () => final, abort: () => ctrl.abort() };
 }
 
-/**
- * Подключение к нейросети. Anthropic — через официальный SDK; остальные провайдеры — через OpenAI-совместимый протокол.
- * Отдельный провайдер Nest — чтобы в e2e-тестах подменить модель фейковым потоком.
- */
+// подключение к нейронке. anthropic через их SDK, остальные через openai-совместимый протокол.
+// вынес в отдельный провайдер, чтобы в e2e подсунуть фейк
 @Injectable()
 export class AssistantLlm {
   private anthropic?: Anthropic;
 
-  /** Есть ли ключ для выбранного провайдера. Ollama работает локально и ключа не требует. */
+  // есть ли ключ. ollama локальная, ей ключ не нужен
   isConfigured(s: Pick<AssistantSettings, "provider" | "baseUrl">): boolean {
     if (s.provider === "ollama") return true;
     if (s.provider === "custom") return !!s.baseUrl;
@@ -179,7 +173,7 @@ export class AssistantLlm {
     return this.anthropic.beta.messages.stream(params);
   }
 
-  /** Список моделей провайдера (для выбора в админ-панели). */
+  // список моделей для выбора в админке
   async listModels(s: Pick<AssistantSettings, "provider" | "baseUrl">): Promise<string[]> {
     const key = providerKey(s);
     const res = await fetch(`${baseUrl(s)}/models`, { headers: key ? { Authorization: `Bearer ${key}` } : {}, signal: AbortSignal.timeout(10_000) });

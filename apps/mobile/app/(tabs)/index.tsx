@@ -1,8 +1,5 @@
-/**
- * Касса. Схема как у кассовых приложений банков: поиск и сканер сверху, плитки товаров,
- * внизу — «Оплатить N ₸». Оплата — в нижнем листе: позиции, покупатель, скидка, способ
- * оплаты плитками и цифровая клавиатура для наличных со сдачей.
- */
+// касса. сделал как в банковских кассах: сверху поиск и сканер, плитки товаров, внизу "Оплатить N ₸".
+// оплата в нижнем листе: позиции, покупатель, скидка, способ оплаты и клавиатура для налички со сдачей
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Pressable, View, useWindowDimensions } from "react-native";
 import * as Crypto from "expo-crypto";
@@ -53,7 +50,7 @@ interface CartDraft {
   customer: Customer | null;
   bonusSpend: number;
   registerId: string;
-  /** Отправленный, но не подтверждённый сервером чек: повторяется с тем же id. */
+  // чек отправили, но сервер не подтвердил - повторяем с тем же id
   pending: CreateSaleInput | null;
 }
 const empty: CartDraft = { lines: [], discountPct: 0, customer: null, bonusSpend: 0, registerId: "", pending: null };
@@ -69,7 +66,7 @@ export default function Pos() {
   const can = s.can("pos.sale.create");
   const draft = useDraft<CartDraft>("cart", empty);
   const d = draft.value;
-  // Каталог и кассы запоминаются на телефоне: без интернета касса открывается и продаёт.
+  // каталог и кассы кэшируются на телефоне, без инета касса всё равно откроется и будет продавать
   const products = useResource<Product[]>("/products", can, { cache: true }),
     registers = useResource<Register[]>("/pos/registers", can, { cache: true });
   const outbox = useOutbox();
@@ -79,7 +76,7 @@ export default function Pos() {
   const rejected = outbox.items.filter((x) => x.failed);
   const offline = products.offline || registers.offline;
 
-  // Отложенные чеки дошли до сервера — обновляем остатки и номер смены.
+  // офлайн чеки дошли - обновляем остатки и номер смены
   useEffect(() => {
     if (outbox.lastSentAt) void Promise.all([registers.reload(), products.reload()]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -142,7 +139,7 @@ export default function Pos() {
           bonusSpend: bonus,
           clientCreatedAt: new Date().toISOString(),
         });
-        // Сначала сохраняем чек с его id: если ответ не придёт, повтор не создаст второй чек.
+        // сначала сохраняю чек с id, если ответа не будет - повтор не создаст второй
         await draft.save({ ...d, registerId: reg.id, pending: body });
       }
       draftBody.current = body;
@@ -156,8 +153,8 @@ export default function Pos() {
     } catch (e) {
       const body = draftBody.current;
       if (body && isTransient(e)) {
-        // Нет связи (или сервер недоступен): чек уходит в очередь на телефоне и отправится сам,
-        // когда появится интернет. id тот же — даже если сервер уже принял чек, второго не будет.
+        // нет связи или сервер лёг: чек в очередь на телефоне, сам уйдёт когда появится инет.
+        // id тот же, так что даже если сервер уже принял, дубля не будет
         await outbox.add(body, body.payments.reduce((sum, p) => sum + p.amount, 0));
         setOfflineSale({ total: body.payments.reduce((sum, p) => sum + p.amount, 0), change: body.cashReceived ? Math.max(0, body.cashReceived - body.payments[0]!.amount) : 0 });
         setCheckout(false);
@@ -166,7 +163,7 @@ export default function Pos() {
         setMethod("CASH");
       } else {
         setError(e);
-        // Сервер точно отказал — чек не создан, можно править корзину.
+        // сервер точно отказал, чека нет, можно править корзину
         if (e instanceof ApiError && [400, 403, 404, 409, 422].includes(e.status)) await draft.save({ ...d, pending: null });
       }
     } finally {
@@ -176,7 +173,7 @@ export default function Pos() {
     }
   };
 
-  // ───────────── Особые состояния ─────────────
+  // ---------- особые состояния ----------
   if (!can)
     return (
       <Screen title={m("tab.pos")}>
@@ -313,7 +310,7 @@ export default function Pos() {
       </Screen>
     );
 
-  // ───────────── Каталог ─────────────
+  // ---------- каталог ----------
   const q = search.trim().toLowerCase();
   const categories = [...new Set(catalog.map((p) => p.category).filter((x): x is string => !!x))];
   const found = catalog.filter((p) => (category === ALL || p.category === category) && (!q || `${p.name} ${p.barcode} ${p.sku}`.toLowerCase().includes(q)));
@@ -371,7 +368,7 @@ export default function Pos() {
           autoCorrect={false}
           returnKeyType="search"
           onSubmitEditing={() => {
-            // Ввод штрихкода с клавиатуры или внешнего сканера: точное совпадение — сразу в чек.
+            // штрихкод с клавы или внешнего сканера: если точное совпадение - сразу в чек
             const exact = catalog.find((p) => p.barcode === search.trim() || p.sku === search.trim());
             if (exact) {
               add(exact.id);
@@ -415,7 +412,7 @@ export default function Pos() {
         )}
       />
 
-      {/* ───────────── Оплата ───────────── */}
+      {/* ---------- оплата ---------- */}
       <Sheet
         open={checkout}
         onClose={() => setCheckout(false)}
@@ -617,7 +614,7 @@ function ProductTile({ product: p, quantity, disabled, onPress, onLongPress }: {
   );
 }
 
-/** Ввод количества с клавиатуры (весовые товары — до 3 знаков). */
+// ввод количества (весовые до 3 знаков)
 function QtySheet({ product, value, onClose, onSave }: { product?: Product; value: number; onClose: () => void; onSave: (n: number) => void }) {
   const m = useMsg();
   const [text, setText] = useState("");

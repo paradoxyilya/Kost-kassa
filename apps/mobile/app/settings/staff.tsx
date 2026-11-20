@@ -1,7 +1,5 @@
-/**
- * Сотрудники: список, приглашение по почте, роль, должность, доступ к филиалам, закрытие доступа и увольнение.
- * Владельца и себя менять нельзя — это же проверяет сервер.
- */
+// сотрудники: список, пригласить по почте, роль, должность, филиалы, закрыть доступ, уволить.
+// владельца и себя менять нельзя (сервер это тоже проверяет)
 import { useState } from "react";
 import { Switch, View } from "react-native";
 import { router } from "expo-router";
@@ -133,7 +131,7 @@ export default function Staff() {
   );
 }
 
-/** Выбор доступа к филиалам: «все» или список. */
+// доступ к филиалам: все или список
 function BranchAccess({ all, ids, branches, onChange, disabled }: { all: boolean; ids: string[]; branches: Branch[]; onChange: (all: boolean, ids: string[]) => void; disabled?: boolean }) {
   const m = useMsg(),
     c = useColors();
@@ -224,7 +222,7 @@ function MemberSheet({ member, roles, branches, onClose, onSaved, onFire }: { me
     setFields({});
     setError(null);
     if (!locked && !f.allBranches && !f.branchIds.length) return setFields({ branchIds: m("st.pickBranch") });
-    // Владельцу и себе — только должность: роль, статус и филиалы сервер не даст поменять.
+    // владельцу и себе только должность, остальное сервер всё равно не даст
     const body = locked ? { position: f.position.trim() || null } : { roleId: f.roleId, position: f.position.trim() || null, allBranches: f.allBranches, branchIds: f.allBranches ? [] : f.branchIds, ...(member.status !== "INVITED" ? { status: f.status as "ACTIVE" | "SUSPENDED" } : {}) };
     const p = updateStaffSchema.safeParse(body);
     if (!p.success) return setFields(issuesToFields(p.error.issues));

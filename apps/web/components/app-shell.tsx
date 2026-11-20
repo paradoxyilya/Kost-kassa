@@ -186,7 +186,7 @@ export function PageHeader({ title, sub, actions }: { title: string; sub?: strin
   );
 }
 
-/** Раздел страницы: тонкая линия сверху и заголовок. Не карточка. */
+// раздел страницы: линия сверху и заголовок, не карточка
 export function Section({ title, aside, children, className }: { title: string; aside?: React.ReactNode; children: React.ReactNode; className?: string }) {
   return (
     <section className={cn("min-w-0 border-t border-line-strong pt-4", className)}>

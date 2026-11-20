@@ -6,7 +6,7 @@ import { Badge, Button, Field, IconButton, Modal } from "@kassa/ui";
 import { ApiError } from "./api";
 import { useI18n } from "./i18n";
 
-/** Общие типы и мелкие компоненты админ-панели платформы. */
+// общие типы и мелкие компоненты админки
 
 export type OrgStatus = "ACTIVE" | "PENDING" | "BLOCKED";
 
@@ -66,9 +66,7 @@ export function Pagination({ page, pageSize, total, onPage }: { page: number; pa
   );
 }
 
-/**
- * Подтверждение опасного действия. Если нужна причина — она обязательна и уходит в журнал администратора.
- */
+// подтверждение опасного действия. если нужна причина - без неё не даём, она пишется в журнал админа
 export function ConfirmModal({
   open,
   title,

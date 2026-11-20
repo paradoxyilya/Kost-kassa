@@ -22,12 +22,10 @@ interface NctRow {
 
 const TTL = 3_600_000;
 
-/**
- * Национальный каталог товаров РК (НКТ).
- *  • По умолчанию — открытый поиск nct.gov.kz (тот же, что используют ОФД), ключ не нужен.
- *  • Если задан NATIONAL_CATALOG_API_KEY — сначала портал nationalcatalog.kz (заголовок X-API-KEY).
- * Ответы кэшируются на час: штрихкод на кассе сканируют много раз, а каталог меняется редко.
- */
+// Национальный каталог товаров (НКТ).
+// по умолчанию открытый поиск nct.gov.kz (его же юзают ОФД), ключ не нужен.
+// если есть NATIONAL_CATALOG_API_KEY - сначала идём в nationalcatalog.kz (заголовок X-API-KEY).
+// ответы кэширую на час, штрихкоды на кассе сканят постоянно, а каталог почти не меняется
 @Injectable()
 export class CatalogService {
   private readonly logger = new Logger("NationalCatalog");
@@ -62,7 +60,7 @@ export class CatalogService {
     }
   }
 
-  /** Поиск по штрихкоду (GTIN). Код уже проверен схемой: только 8–14 цифр — в URL не попадёт ничего лишнего. */
+  // поиск по штрихкоду. код уже проверен схемой (8-14 цифр), так что в url ничего лишнего не попадёт
   byBarcode(gtin: string): Promise<CatalogItem[]> {
     return this.cached(`gtin:${gtin}`, async () => {
       const key = env().NATIONAL_CATALOG_API_KEY;
@@ -83,7 +81,7 @@ export class CatalogService {
     });
   }
 
-  /** Поиск по названию — первые 10 карточек. */
+  // поиск по названию, первые 10
   byName(q: string): Promise<CatalogItem[]> {
     const query = q.trim().slice(0, 100);
     if (query.length < 3) return Promise.resolve([]);

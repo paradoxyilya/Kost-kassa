@@ -13,7 +13,7 @@ import { useSession } from "@/lib/session";
 
 type Step = "email" | "code" | "totp" | "forgot";
 
-/** Подсказки к паролю — те же правила, что проверяет сервер. */
+// подсказки к паролю, правила те же что на сервере
 function PasswordHints({ value }: { value: string }) {
   const rules = [
     { ok: value.length >= 10, text: "не короче 10 символов" },
@@ -32,10 +32,8 @@ function PasswordHints({ value }: { value: string }) {
   );
 }
 
-/**
- * Забыли пароль: почта → код из письма → новый пароль дважды. После смены пароля
- * все прежние сессии закрываются, а пользователь сразу входит (если включена 2FA — через неё).
- */
+// забыли пароль: почта -> код -> новый пароль два раза. после смены
+// все старые сессии закрываются, а юзер сразу входит (если есть 2FA - через неё)
 function ResetPassword({ initialEmail, onBack, onDone }: { initialEmail: string; onBack: () => void; onDone: (r: LoginResult) => void }) {
   const [stage, setStage] = useState<"email" | "new">("email");
   const [email, setEmail] = useState(initialEmail);
@@ -217,12 +215,12 @@ function LoginForm() {
   const [resendIn, setResendIn] = useState(0);
   const [mode, setMode] = useState<"code" | "password">("code");
   const [password, setPassword] = useState("");
-  /** Код верный, но аккаунта на эту почту нет: держим код, чтобы создать аккаунт только по явному согласию. */
+  // код верный, но аккаунта на эту почту нет. держим код, создаём аккаунт только если человек сам нажал
   const [noAccountCode, setNoAccountCode] = useState("");
   const captchaRef = useRef<RecaptchaHandle>(null);
   const codeRef = useRef<HTMLInputElement>(null);
 
-  // Уже вошедшего пользователя сразу ведём в кабинет.
+  // если уже вошёл - сразу в кабинет
   useEffect(() => {
     if (session.status === "ready" && session.me) router.replace(session.me.organization ? "/dashboard" : session.me.user.platformRole === "SUPERADMIN" ? "/admin" : "/welcome");
   }, [session.status, session.me, router]);
@@ -273,14 +271,14 @@ function LoginForm() {
       setCode("");
       setStep("code");
     } catch (e) {
-      // Код уже отправлен недавно — просто показываем шаг ввода.
+      // код уже недавно отправляли, просто показываем ввод
       if (e instanceof ApiError && e.code === "code_too_soon") {
         setEmail(parsed.data.email);
         setResendIn(Number(e.extra.resendInSec) || 60);
         setStep("code");
       } else fail(e);
     } finally {
-      // Токен капчи одноразовый: для следующей отправки нужна новая галочка.
+      // токен капчи одноразовый, для следующей отправки нужна новая галочка
       captchaRef.current?.reset();
       setBusy(false);
     }
@@ -299,7 +297,7 @@ function LoginForm() {
   }
 
   const resendCode = () => {
-    // Повторная отправка — тоже письмо, поэтому снова через капчу.
+    // повторная отправка это тоже письмо, так что опять через капчу
     setStep("email");
     setMode("code");
     setError("");
@@ -313,7 +311,7 @@ function LoginForm() {
       finish(await api<LoginResult>(step === "totp" ? "/auth/two-factor" : "/auth/verify-code", { body: step === "totp" ? { challengeToken: challenge, code: value } : { email, code: value, createAccount } }));
       setNoAccountCode("");
     } catch (e) {
-      // Опечатка в почте не должна молча заводить новый пустой аккаунт — спрашиваем.
+      // опечатался в почте - не создаём молча пустой аккаунт, а спрашиваем
       if (e instanceof ApiError && e.code === "account_not_found") {
         setNoAccountCode(value);
         return;

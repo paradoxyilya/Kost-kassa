@@ -30,10 +30,8 @@ const fromProduct = (p: Product): Form => ({
   minStock: p.min ? String(p.min) : "",
 });
 
-/**
- * Новый товар или изменение карточки (product задан). По штрихкоду карточка подтягивается из Национального каталога (НКТ).
- * При изменении остаток не трогается — для этого приход, списание или ревизия.
- */
+// новый товар или правка (если передали product). по штрихкоду тянем карточку из Нац. каталога (НКТ).
+// при правке остаток не трогаем, для этого приход/списание/ревизия
 export function AddProductModal({ open, onClose, categories, product }: { open: boolean; onClose: () => void; categories: string[]; product?: Product | null }) {
   const toast = useToast();
   const qc = useQueryClient();
@@ -120,7 +118,7 @@ export function AddProductModal({ open, onClose, categories, product }: { open: 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     if (editing) {
-      // Отправляем только изменённые поля; пустое значение — очистить.
+      // шлём только то что поменяли, пустое = очистить
       const parsed = updateProductSchema.safeParse({
         name: form.name,
         barcode: form.barcode.trim() || null,

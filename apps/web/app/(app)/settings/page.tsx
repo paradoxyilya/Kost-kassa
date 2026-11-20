@@ -19,7 +19,7 @@ import { usePermMsg, useRoleName } from "@/lib/messages/permissions";
 
 type Tab = "locations" | "company" | "staff" | "roles" | "security" | "plan";
 
-/** Перевод и текст ошибки на языке интерфейса. */
+// перевод и ошибка на языке интерфейса
 function useST() {
   const { t, dateLocale } = useSetMsg();
   return { t, dateLocale, errorText: (e: unknown) => (e instanceof ApiError ? e.message : t("error")) };
@@ -50,7 +50,7 @@ function LoadError({ error, retry }: { error: unknown; retry: () => void }) {
   );
 }
 
-// ───────────────────────── Компания ─────────────────────────
+// ---------- компания ----------
 
 interface Organization {
   name: string;
@@ -206,7 +206,7 @@ function CompanyTab() {
   );
 }
 
-// ───────────────────────── Сотрудники ─────────────────────────
+// ---------- сотрудники ----------
 
 interface Role {
   id: string;
@@ -396,7 +396,7 @@ function StaffTab() {
   );
 }
 
-// ───────────────────────── Роли и права ─────────────────────────
+// ---------- роли и права ----------
 
 function RolesTab() {
   const toast = useToast();
@@ -555,7 +555,7 @@ function RolesTab() {
   );
 }
 
-// ───────────────────────── Безопасность ─────────────────────────
+// ---------- безопасность ----------
 
 function SecurityTab() {
   const toast = useToast();
@@ -650,7 +650,7 @@ function SecurityTab() {
   );
 }
 
-// ───────────────────────── Тариф ─────────────────────────
+// ---------- тариф ----------
 
 interface Subscription {
   plan: string;
@@ -714,7 +714,7 @@ function PlanTab() {
   );
 }
 
-// ───────────────────────── Страница ─────────────────────────
+// ---------- сама страница ----------
 
 function Settings() {
   const router = useRouter();

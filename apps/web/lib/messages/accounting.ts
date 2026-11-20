@@ -1,6 +1,6 @@
 import { defineMessages } from "../i18n";
 
-/** Отчёты, Деньги, Заказы, Документы, Сотрудники. */
+// отчёты, деньги, заказы, документы, сотрудники
 export const useAccMsg = defineMessages({
   ru: {
     error: "Ошибка",

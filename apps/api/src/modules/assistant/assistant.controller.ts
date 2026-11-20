@@ -7,7 +7,7 @@ import { AssistantChatDto, SupportMessageDto, SupportRequestDto } from "../../co
 import { AssistantService } from "./assistant.service";
 import { SupportService } from "./support.service";
 
-/** ИИ-помощник для пользователей кабинета и кассы. Нужен вход; компания не обязательна. */
+// помощник для кабинета и кассы. войти надо, компания не обязательна
 @ApiTags("ИИ-помощник")
 @ApiBearerAuth()
 @Controller("assistant")
@@ -17,7 +17,7 @@ export class AssistantController {
     private readonly support: SupportService,
   ) {}
 
-  // ── Оператор поддержки ──
+  // оператор поддержки
 
   @Post("support")
   @HttpCode(200)

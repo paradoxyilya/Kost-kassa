@@ -6,10 +6,7 @@ import { accountExistsMail, inviteMail, otpMail } from "./templates";
 import { receiptHtml, receiptSubject, receiptText, type ReceiptData } from "@kassa/shared";
 import { AppError } from "../../common/errors";
 
-/**
- * Отправка писем через любой SMTP (SMTP_URL).
- * Без SMTP_URL письмо не уходит, а код пишется в лог — удобно при первом запуске.
- */
+// письма через любой smtp (SMTP_URL). если его нет, код просто пишу в лог, удобно на первом запуске
 @Injectable()
 export class MailService {
   async sendReceipt(to: string, receipt: ReceiptData, locale: Locale = "ru"): Promise<void> {
@@ -23,7 +20,7 @@ export class MailService {
   private readonly logger = new Logger("Mail");
   private readonly transport: Transporter | null = env().SMTP_URL ? createTransport(env().SMTP_URL) : null;
 
-  /** Последние письма для тестового ящика. Заполняется только при DEV_MAILBOX=true вне production. */
+  // последние письма для тестового ящика, только при DEV_MAILBOX=true
   readonly devMailbox: { id: number; to: string; subject: string; html: string; at: string }[] = [];
   readonly devMailboxEnabled = env().DEV_MAILBOX === "true" && env().NODE_ENV !== "production";
 
@@ -43,7 +40,7 @@ export class MailService {
     if (!sent) this.logger.warn(`SMTP не настроен. Код ${purpose === "register" ? "регистрации" : purpose === "reset" ? "смены пароля" : "входа"} для ${to}: ${code}`);
   }
 
-  /** Проверка настроек почты из админ-панели. Отправляет только через настоящий SMTP. */
+  // проверка почты из админки, шлёт только через настоящий smtp
   async sendTest(to: string): Promise<void> {
     if (!this.transport) throw new Error("SMTP не настроен");
     await this.transport.sendMail({

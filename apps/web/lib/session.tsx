@@ -9,7 +9,7 @@ import { api, refreshSession, setAccessToken, type Me } from "./api";
 interface SessionValue {
   status: "loading" | "guest" | "ready";
   me: Me | null;
-  /** Принять результат входа или создания компании. */
+  // принять результат входа или создания компании
   accept: (accessToken: string, me: Me) => void;
   reload: () => Promise<void>;
   logout: () => Promise<void>;
@@ -66,7 +66,7 @@ export function useSession(): SessionValue {
   return ctx;
 }
 
-/** Пускает только вошедших с выбранной компанией; остальных ведёт на вход или создание компании. */
+// пускаем только вошедших с выбранной компанией, остальных на вход или создание компании
 export function RequireSession({ children }: { children: React.ReactNode }) {
   const { status, me } = useSession();
   const router = useRouter();

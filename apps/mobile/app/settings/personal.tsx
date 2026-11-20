@@ -7,7 +7,7 @@ import { ApiError } from "../../src/core/api-client";
 import { Btn, Card, ErrorText, Field, FieldError, IconBtn, Notice, Screen, Txt } from "../../src/ui";
 import type { Me } from "../../src/types";
 
-/** Личные данные: имя и телефон. Почта — логин, её здесь не меняют. */
+// личные данные: имя и телефон. почта это логин, тут её не меняем
 export default function Personal() {
   const s = useSession(),
     m = useMsg();
@@ -32,7 +32,7 @@ export default function Personal() {
       }
       const next = await s.client.request<Me>("/auth/me", { method: "PATCH", body: p.data });
       s.updateMe(next);
-      // Сервер нормализует телефон (+77079004199) — показываем сохранённое, иначе форма считала бы себя изменённой.
+      // сервер приводит телефон к виду +77079004199, показываем как сохранилось, иначе форма думает что её поменяли
       setName(next.user.fullName ?? "");
       setPhone(next.user.phone ?? "");
       setSaved(true);

@@ -13,11 +13,9 @@ const n = (v: bigint | number | Prisma.Decimal | null | undefined) => Number(v ?
 const round3 = (v: number) => Math.round(v * 1000) / 1000;
 const STATUS_LABEL = Object.fromEntries(PURCHASE_ORDER_STATUSES.map((s) => [s.value, s.label])) as Record<string, string>;
 
-/**
- * Закупки. Заказ поставщику: черновик → заказан → принят (частично или полностью).
- * Приёмка создаёт складской приход, привязанный к заказу; сумма прихода становится долгом перед поставщиком.
- * Оплата поставщику уменьшает долг и деньги на выбранном счёте; оплата вперёд — это аванс (долг уходит в минус).
- */
+// закупки. заказ поставщику: черновик -> заказан -> принят (частично или весь).
+// приёмка делает приход на склад, сумма прихода = наш долг поставщику.
+// оплата уменьшает долг и деньги на счёте, оплата вперёд = аванс (долг в минус)
 @Injectable()
 export class PurchasingService {
   constructor(
@@ -30,7 +28,7 @@ export class PurchasingService {
     return auth.allBranches ? {} : { branchId: { in: auth.branchIds } };
   }
 
-  // ───────────── Поставщики ─────────────
+  // ---------- поставщики ----------
 
   async suppliers(auth: OrgContext, q?: string) {
     const text = q?.trim();
@@ -95,7 +93,7 @@ export class PurchasingService {
     return this.supplier(auth, id);
   }
 
-  /** Удаление (мягкое): только без долга и без незакрытых заказов — иначе потеряются взаиморасчёты. */
+  // удаляем мягко и только если нет долга и открытых заказов, иначе взаиморасчёты пропадут
   async deleteSupplier(auth: OrgContext, id: string) {
     const s = await this.prisma.supplier.findFirst({ where: { id, organizationId: auth.orgId, deletedAt: null }, select: { name: true, balance: true, _count: { select: { purchaseOrders: { where: { deletedAt: null, status: { in: ["DRAFT", "SENT", "PARTIALLY_RECEIVED"] } } } } } } });
     if (!s) throw notFound("Поставщик");
@@ -105,13 +103,13 @@ export class PurchasingService {
     await this.audit.log(auth, "supplier.delete", { type: "Supplier", id }, { name: s.name });
   }
 
-  /** Счета, с которых можно платить поставщику. */
+  // счета с которых можно платить поставщику
   async accounts(auth: OrgContext) {
     const rows = await this.prisma.moneyAccount.findMany({ where: { organizationId: auth.orgId, deletedAt: null }, orderBy: { createdAt: "asc" }, select: { id: true, name: true, type: true, balance: true } });
     return rows.map((a) => ({ ...a, balance: n(a.balance) }));
   }
 
-  // ───────────── Заказы поставщикам ─────────────
+  // ---------- заказы поставщикам ----------
 
   async orders(auth: OrgContext, q: PurchaseListInput) {
     const text = q.q?.trim();
@@ -198,7 +196,7 @@ export class PurchasingService {
     };
   }
 
-  /** Проверяет товары заказа: свои, не удалённые, со складским учётом, целые штуки — целыми. */
+  // проверка товаров заказа: свои, не удалённые, со складом, штучные только целыми
   private async checkItems(tx: Tx, auth: OrgContext, items: PurchaseOrderInput["items"]) {
     const variants = await tx.productVariant.findMany({
       where: { id: { in: items.map((i) => i.variantId) }, organizationId: auth.orgId, deletedAt: null, product: { deletedAt: null } },
@@ -251,7 +249,7 @@ export class PurchasingService {
     return this.order(auth, id);
   }
 
-  /** Заказ под блокировкой — смена статуса, приёмка и оплата не пересекаются. */
+  // берём заказ с локом, чтобы статус, приёмка и оплата не пересеклись
   private async lockOrder(tx: Tx, auth: OrgContext, id: string) {
     const found = await tx.purchaseOrder.findFirst({ where: { id, organizationId: auth.orgId, deletedAt: null, warehouse: this.branchFilter(auth) }, select: { id: true } });
     if (!found) throw notFound("Заказ");
@@ -262,7 +260,7 @@ export class PurchasingService {
     });
   }
 
-  /** Изменить заказ можно, пока по нему ничего не принято. */
+  // менять заказ можно пока по нему ничего не приняли
   async updateOrder(auth: OrgContext, id: string, input: PurchaseOrderInput) {
     await this.prisma.$transaction(async (tx) => {
       const o = await this.lockOrder(tx, auth, id);
@@ -312,10 +310,8 @@ export class PurchasingService {
     return this.order(auth, id);
   }
 
-  /**
-   * Приёмка: проводит приход на склад заказа (остаток, себестоимость, долг перед поставщиком)
-   * и отмечает принятое количество. Больше заказанного принять нельзя — излишек оформляется отдельным приходом.
-   */
+  // приёмка: приход на склад заказа (остаток, себестоимость, долг поставщику) и отмечаем сколько приняли.
+  // больше заказанного принять нельзя, лишнее - отдельным приходом
   async receive(auth: OrgContext, id: string, input: PurchaseReceiveInput) {
     await this.prisma.$transaction(
       async (tx) => {
@@ -343,7 +339,7 @@ export class PurchasingService {
     return this.order(auth, id);
   }
 
-  /** Оплата поставщику: деньги уходят со счёта, долг уменьшается; с заказом — растёт оплаченная сумма заказа. */
+  // оплата поставщику: деньги со счёта, долг меньше, если с заказом - растёт оплачено по заказу
   async pay(auth: OrgContext, supplierId: string, input: SupplierPaymentInput) {
     await this.prisma.$transaction(async (tx) => {
       const s = await this.supplierOf(tx, auth, supplierId);

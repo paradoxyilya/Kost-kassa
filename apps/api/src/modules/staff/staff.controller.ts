@@ -81,7 +81,7 @@ export class StaffController {
       this.prisma.organization.findUniqueOrThrow({ where: { id: auth.orgId }, select: { name: true, defaultLocale: true } }),
       this.prisma.user.findUniqueOrThrow({ where: { id: auth.userId }, select: { fullName: true, email: true } }),
     ]);
-    // Письмо не должно ломать приглашение: сотрудник всё равно сможет войти по своей почте.
+    // если письмо не ушло - не страшно, сотрудник всё равно зайдёт по своей почте
     const mailed = await this.mail
       .sendInvite(dto.email, { organization: org.name, inviter: inviter.fullName || inviter.email, role: membership.role.name, locale: existingUser?.locale ?? org.defaultLocale })
       .then(() => true)

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Logo } from "./logo";
 import { ThemeToggle } from "./theme-toggle";
 
-/** Рамка экранов входа: форма слева, спокойная редакционная колонка справа. */
+// рамка для входа: форма слева, колонка с текстом справа
 export function AuthFrame({ children }: { children: React.ReactNode }) {
   return (
     <div className="grid min-h-dvh lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">

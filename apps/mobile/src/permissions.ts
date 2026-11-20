@@ -1,8 +1,8 @@
-/** Скопировано из apps/web/lib/messages/permissions.ts: названия прав на трёх языках. Меняйте в обоих местах. */
+// скопировал из apps/web/lib/messages/permissions.ts, названия прав на 3 языках. менять в обоих местах!
 import { useSession } from "./session";
 
 
-/** Названия групп прав (g.<key>) и прав (по коду) для вкладки «Роли и права». */
+// названия групп (g.<key>) и прав (по коду) для экрана ролей
 const PERM = {
   ru: {
     "g.pos": "Касса",
@@ -165,13 +165,13 @@ const SYSTEM_ROLES: Record<string, [string, string, string]> = {
   Бухгалтер: ["Бухгалтер", "Бухгалтер", "Accountant"],
 };
 
-/** Название права (по коду) или группы (g.<key>) на языке интерфейса; неизвестный код — как есть. */
+// название права или группы на языке интерфейса, неизвестный код как есть
 export function usePermName() {
   const { locale } = useSession();
   const dict = PERM[locale] as Record<string, string>;
   return (code: string) => dict[code] ?? (PERM.ru as Record<string, string>)[code] ?? code;
 }
-/** Название роли: стандартные роли — на языке интерфейса, свои роли компании — как назвали. */
+// название роли: стандартные переводим, свои как назвали
 export function useRoleName() {
   const { locale } = useSession();
   const i = locale === "ru" ? 0 : locale === "kk" ? 1 : 2;

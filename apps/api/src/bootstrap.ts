@@ -3,12 +3,12 @@ import cookieParser from "cookie-parser";
 import helmet from "helmet";
 import { env } from "./config/env";
 
-// Деньги хранятся в BigInt (тиыны); в JSON уходят целым числом — безопасно до 2^53.
+// деньги в BigInt (тиыны), в json отдаём обычным числом, до 2^53 норм
 (BigInt.prototype as unknown as { toJSON: () => number }).toJSON = function (this: bigint) {
   return Number(this);
 };
 
-/** Общая настройка приложения — одинаковая для сервера и e2e-тестов. */
+// общая настройка, чтобы сервер и e2e тесты были одинаковые
 export function configure(app: INestApplication): void {
   app.use(helmet());
   app.use(cookieParser());

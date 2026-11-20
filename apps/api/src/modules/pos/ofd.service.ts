@@ -3,11 +3,9 @@ import { randomInt } from "node:crypto";
 import { PrismaService } from "../../infra/prisma.service";
 import { SettingsService } from "../../infra/settings.service";
 
-/**
- * Тестовый ОФД (mock). Настоящий ОФД (Транстелеком, Казахтелеком…) подключается адаптером с тем же контрактом.
- * Задержку и долю отказов задаёт суперадмин (Настройки → Тестовый ОФД) — чтобы проверить автономный режим кассы.
- * Если ОФД «не ответил», чек всё равно пробит: он помечается OFFLINE и досылается позже (при следующем чеке или закрытии смены).
- */
+// тестовый ОФД (заглушка). настоящий (Транстелеком, Казахтелеком...) подключается адаптером с тем же интерфейсом.
+// задержку и % отказов можно поставить в админке (Настройки -> Тестовый ОФД), чтобы погонять офлайн режим.
+// если ОФД не ответил, чек всё равно пробит: помечаем OFFLINE и досылаем потом (со следующим чеком или при закрытии смены)
 @Injectable()
 export class OfdService {
   private readonly logger = new Logger("OFD");
@@ -17,7 +15,7 @@ export class OfdService {
     private readonly settings: SettingsService,
   ) {}
 
-  /** Отправляет фискальный документ. Возвращает итоговый статус. */
+  // отправить документ, вернёт статус
   async send(receiptId: string): Promise<{ status: "SENT" | "OFFLINE"; fiscalSign: string | null; receiptNumber: string | null }> {
     const { ofdMock } = await this.settings.get();
     if (ofdMock.latencyMs > 0) await new Promise((r) => setTimeout(r, Math.min(ofdMock.latencyMs, 15_000)));
@@ -40,7 +38,7 @@ export class OfdService {
     return { status: "SENT", fiscalSign, receiptNumber };
   }
 
-  /** Досылает документы, пробитые без связи с ОФД. */
+  // дослать то что пробили без связи
   async resendOffline(registerId: string) {
     const pending = await this.prisma.fiscalReceipt.findMany({ where: { registerId, status: { in: ["OFFLINE", "PENDING"] } }, select: { id: true }, take: 100, orderBy: { createdAt: "asc" } });
     let sent = 0;

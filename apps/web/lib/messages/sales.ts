@@ -1,6 +1,6 @@
 import { defineMessages } from "../i18n";
 
-/** «Продажи»: журнал чеков, карточка чека, возврат. */
+// продажи: журнал чеков, чек, возврат
 export const useSalesMsg = defineMessages({
   ru: {
     title: "Продажи",

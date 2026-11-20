@@ -4,14 +4,14 @@ import { useSession } from "./session";
 import { Btn, Notice, Sheet } from "./ui";
 
 export interface Confirm {
-  /** Что произойдёт — показывается перед кнопкой. */
+  // что произойдёт, показываем над кнопкой
   text: string;
-  /** Надпись на красной кнопке. */
+  // текст на красной кнопке
   action: string;
   run: () => Promise<void>;
 }
 
-/** Подтверждение необратимого действия: текст последствий, «Отмена» и красная кнопка. Ошибка — в onError. */
+// подтверждение для того что нельзя отменить. ошибка уходит в onError
 export function ConfirmSheet({ confirm, onClose, onError }: { confirm: Confirm | null; onClose: () => void; onError: (e: unknown) => void }) {
   const s = useSession();
   const [busy, setBusy] = useState(false);

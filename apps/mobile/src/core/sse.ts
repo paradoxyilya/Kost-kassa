@@ -1,10 +1,10 @@
-/** Одно событие Server-Sent Events: `event: <имя>` и `data: <JSON>`. */
+// одно событие SSE: `event: <имя>` и `data: <JSON>`
 export interface SseEvent {
   event: string;
   data: unknown;
 }
 
-/** Разбирает поток SSE, полученный целиком. Битые блоки пропускаются — показываем то, что разобрали. */
+// разбираем SSE целиком. битые блоки пропускаем, показываем что разобрали
 export function parseSse(text: string): SseEvent[] {
   const out: SseEvent[] = [];
   for (const block of text.split(/\r?\n\r?\n/)) {
@@ -24,7 +24,7 @@ export function parseSse(text: string): SseEvent[] {
   return out;
 }
 
-/** Итог ответа ИИ из событий потока: id диалога, текст и ошибка (если сервер её прислал). */
+// из событий достаём итог: id диалога, текст, ошибку если прислали
 export function assistantReply(events: SseEvent[]) {
   let conversationId: string | null = null;
   let text = "";
@@ -38,7 +38,7 @@ export function assistantReply(events: SseEvent[]) {
   return { conversationId, text, error };
 }
 
-/** Ответ ИИ — Markdown; на телефоне показываем простым текстом без служебных символов. */
+// бот отвечает в markdown, на телефоне показываю простым текстом без звёздочек и решёток
 export function plainMarkdown(md: string): string {
   return md
     .replace(/```[a-z]*\n?/gi, "")

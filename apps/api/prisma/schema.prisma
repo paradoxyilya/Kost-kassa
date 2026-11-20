@@ -1,14 +1,14 @@
-// Kassa — схема базы данных (PostgreSQL)
+// схема базы Kassa, postgres
 //
-// Соглашения:
-//  • id — UUID v7 (упорядочен по времени, может генерироваться клиентом офлайн).
-//  • Деньги — BigInt в тиынах (1 ₸ = 100 тиын). Никаких float.
-//  • Количество — Decimal(14,3) (весовой и штучный товар без ошибок округления).
-//  • Ставки и проценты — Int в базисных пунктах (bp): 1600 = 16,00 %.
-//  • organizationId есть в каждой таблице арендатора (изоляция + RLS).
-//  • deletedAt — мягкое удаление справочников и документов.
-//  • createdById / actorId — id записи Membership (сотрудника) без FK-связи в Prisma,
-//    чтобы не раздувать модель; целостность проверяется сервисом и аудитом.
+// договорились так:
+//  - id везде uuid v7, по времени сортируется, клиент может сам сгенерить офлайн
+//  - деньги в тиынах, BigInt. float не трогаем вообще
+//  - количество Decimal(14,3), чтобы весовой товар не округлялся криво
+//  - проценты храню в bp: 1600 = 16%
+//  - organizationId в каждой таблице компании, иначе данные разных компаний смешаются
+//  - deletedAt = мягкое удаление
+//  - createdById / actorId это id Membership, связь в призме не делал,
+//    а то модель раздувается. проверяю в сервисах
 
 generator client {
   provider = "prisma-client-js"
@@ -19,7 +19,7 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-// ───────────────────────────── Перечисления ─────────────────────────────
+// ---------- enum'ы ----------
 
 enum Locale {
   ru
@@ -33,15 +33,15 @@ enum LegalForm {
   OTHER
 }
 
-/// Роль на уровне всей платформы (не путать с ролями внутри компании).
+/// роль на всю платформу, не путать с ролями в компании
 enum PlatformRole {
   SUPERADMIN
 }
 
 enum OrganizationStatus {
   ACTIVE
-  PENDING // на модерации: работает, но ждёт проверки администратором платформы
-  BLOCKED // заблокирована: сотрудники не получают доступ к данным компании
+  PENDING // ждёт проверки админом, но уже работает
+  BLOCKED // заблокирована, сотрудники ничего не видят
 }
 
 enum TaxRegime {
@@ -314,7 +314,7 @@ enum WebhookDeliveryStatus {
   FAILED
 }
 
-// ─────────────────── Организации, пользователи, доступ ───────────────────
+// ---------- компании, пользователи, доступ ----------
 
 model Organization {
   id              String             @id @default(uuid(7)) @db.Uuid
@@ -328,19 +328,19 @@ model Organization {
   logoUrl         String?
   isVatPayer      Boolean            @default(false)
   vatRateBp       Int                @default(1600) // настраиваемая ставка НДС
-  vatCertificate  String? // серия/номер свидетельства по НДС (устаревшее, см. vatSeries/vatNumber)
+  vatCertificate  String? // старое поле, теперь vatSeries/vatNumber
   vatSeries       String?            @db.VarChar(5) // серия свидетельства по НДС
   vatNumber       String?            @db.VarChar(7) // номер свидетельства по НДС
   taxRegime       TaxRegime?
-  okedCode        String? // вид экономической деятельности: код ОКЭД или название
+  okedCode        String? // ОКЭД, код или просто название
   currency        String             @default("KZT") @db.Char(3)
   defaultLocale   Locale             @default(ru)
   timezone        String             @default("Asia/Almaty")
   costingMethod   CostingMethod      @default(AVERAGE)
   bonusEarnBp     Int                @default(0) // % начисления бонусов с покупки
-  bonusMaxSpendBp Int                @default(5000) // какую долю чека можно оплатить бонусами
+  bonusMaxSpendBp Int                @default(5000) // сколько чека можно закрыть бонусами
   status          OrganizationStatus @default(ACTIVE)
-  statusReason    String? // причина блокировки / комментарий модерации
+  statusReason    String? // почему заблокировали и т.п.
   statusChangedAt DateTime?
   createdAt       DateTime           @default(now())
   updatedAt       DateTime           @updatedAt
@@ -404,19 +404,19 @@ model Organization {
   idempotencyKeys      IdempotencyKey[]
 }
 
-/// Глобальная учётная запись человека. Один пользователь может состоять в нескольких организациях.
+/// человек. может работать сразу в нескольких компаниях
 model User {
   id              String        @id @default(uuid(7)) @db.Uuid
-  email           String        @unique // основной логин: вход по коду из письма
+  email           String        @unique // логин, входят по коду из письма
   phone           String?       @unique @db.VarChar(16) // E.164: +7XXXXXXXXXX
   fullName        String
-  passwordHash    String? // argon2id; вход по OTP возможен без пароля
-  emailVerifiedAt DateTime? // почта подтверждена кодом из письма
-  platformRole    PlatformRole? // SUPERADMIN — доступ к админ-панели платформы
-  blockedAt       DateTime? // заблокирован администратором платформы: вход и все запросы запрещены
+  passwordHash    String? // argon2id, пароля может и не быть (вход по коду)
+  emailVerifiedAt DateTime? // почту подтвердил кодом
+  platformRole    PlatformRole? // SUPERADMIN = пускаем в админку
+  blockedAt       DateTime? // заблокирован админом, вообще никуда не пускаем
   blockReason     String?
   locale          Locale        @default(ru)
-  totpSecret      String? // зашифрован (AES-GCM), 2FA для владельца
+  totpSecret      String? // зашифрован AES-GCM, это 2FA
   totpEnabledAt   DateTime?
   lastLoginAt     DateTime?
   createdAt       DateTime      @default(now())
@@ -429,18 +429,16 @@ model User {
   assistantConversations AssistantConversation[]
 }
 
-// ─────────────────────── Администрирование платформы ───────────────────────
+// ---------- админка платформы ----------
 
-/**
- * Журнал действий администраторов платформы. Только добавление.
- */
+// что делали админы платформы. только дописываем, ничего не удаляем
 model AdminAuditLog {
   id         String   @id @default(uuid(7)) @db.Uuid
   adminId    String   @db.Uuid
   action     String // "organization.block", "user.role.change", "settings.update"
   targetType String // "Organization" | "User" | "Membership" | "Setting" | "Oked"
   targetId   String?
-  orgRef     String?  @db.Uuid // компания, к которой относится действие (без связи — журнал переживает удаление)
+  orgRef     String?  @db.Uuid // компания. без связи специально, чтобы журнал не пропал при удалении
   changes    Json?
   reason     String?
   ip         String?
@@ -454,9 +452,7 @@ model AdminAuditLog {
   @@index([orgRef, createdAt])
 }
 
-/**
- * Глобальные настройки платформы: ключ → JSON. Схема значений — в @kassa/shared (systemSettingsSchema).
- */
+// настройки платформы, ключ -> json. как выглядит значение смотри systemSettingsSchema в shared
 model SystemSetting {
   key         String   @id
   value       Json
@@ -464,9 +460,7 @@ model SystemSetting {
   updatedAt   DateTime @updatedAt
 }
 
-/**
- * Справочник ОКЭД (общий классификатор видов экономической деятельности РК).
- */
+// справочник ОКЭД
 model OkedCode {
   code     String  @id @db.VarChar(6) // 47111
   name     String
@@ -482,7 +476,7 @@ model OtpCode {
   purpose     OtpPurpose
   codeHash    String
   attempts    Int        @default(0)
-  payload     String? // данные регистрации до подтверждения почты, зашифрованы AES-GCM
+  payload     String? // данные регистрации пока почту не подтвердили, зашифровано
   expiresAt   DateTime
   consumedAt  DateTime?
   createdAt   DateTime   @default(now())
@@ -490,13 +484,13 @@ model OtpCode {
   @@index([destination, purpose, createdAt])
 }
 
-/// Refresh-сессия. Токен хранится только в виде хэша, ротация при каждом обновлении.
+/// refresh-сессия. храню только хэш токена, при каждом обновлении новый
 model Session {
   id               String    @id @default(uuid(7)) @db.Uuid
   userId           String    @db.Uuid
   refreshTokenHash String    @unique
-  familyId         String    @db.Uuid // обнаружение повторного использования токена
-  organizationId   String?   @db.Uuid // организация, выбранная в этой сессии
+  familyId         String    @db.Uuid // чтобы поймать если старый токен используют повторно
+  organizationId   String?   @db.Uuid // какую компанию выбрал в этой сессии
   deviceId         String?   @db.Uuid
   userAgent        String?
   ip               String?
@@ -511,7 +505,7 @@ model Session {
   @@index([familyId])
 }
 
-/// Устройство (телефон, планшет-касса). Нужно для офлайн-синхронизации.
+/// телефон или планшет-касса, на будущее для офлайна
 model Device {
   id             String    @id @default(uuid(7)) @db.Uuid
   organizationId String    @db.Uuid
@@ -545,7 +539,7 @@ model Role {
   @@unique([organizationId, name])
 }
 
-/// Сотрудник = участие пользователя в организации.
+/// сотрудник = юзер внутри компании
 model Membership {
   id                    String           @id @default(uuid(7)) @db.Uuid
   organizationId        String           @db.Uuid
@@ -554,9 +548,9 @@ model Membership {
   status                MembershipStatus @default(ACTIVE)
   isOwner               Boolean          @default(false)
   position              String?
-  pinHash               String? // быстрый вход на кассе по PIN
+  pinHash               String? // пин для быстрого входа на кассе
   allBranches           Boolean          @default(false)
-  // Зарплата: оклад + проценты
+  // зарплата: оклад + проценты
   baseSalary            BigInt           @default(0)
   salesPercentBp        Int              @default(0)
   serviceOrderPercentBp Int              @default(0)
@@ -593,15 +587,15 @@ model MembershipBranch {
   @@id([membershipId, branchId])
 }
 
-/// Журнал действий. Только добавление.
+/// журнал действий, только дописываем
 model AuditLog {
   id             String   @id @default(uuid(7)) @db.Uuid
   organizationId String   @db.Uuid
-  actorId        String?  @db.Uuid // Membership.id; null — система / API-ключ
+  actorId        String?  @db.Uuid // Membership.id, null если система
   action         String // "sale.complete", "product.update", "role.permissions.change"
   entityType     String
   entityId       String?
-  changes        Json? // { before, after } — только изменённые поля
+  changes        Json? // { before, after }, только то что поменялось
   ip             String?
   userAgent      String?
   createdAt      DateTime @default(now())
@@ -613,9 +607,9 @@ model AuditLog {
   @@index([organizationId, actorId, createdAt])
 }
 
-// ───────────────────────────── Тарифы ─────────────────────────────
+// ---------- тарифы ----------
 
-/// Глобальный справочник тарифов. null в лимите = без ограничений.
+/// тарифы, общие на всех. null в лимите = без лимита
 model Plan {
   id           String  @id @default(uuid(7)) @db.Uuid
   code         String  @unique // FREE | STANDARD | UNLIMITED
@@ -636,7 +630,7 @@ model Subscription {
   organizationId     String             @unique @db.Uuid
   planId             String             @db.Uuid
   status             SubscriptionStatus @default(TRIAL)
-  trialEndsAt        DateTime? // +30 дней от регистрации
+  trialEndsAt        DateTime? // регистрация + 30 дней
   currentPeriodStart DateTime?
   currentPeriodEnd   DateTime?
   cancelledAt        DateTime?
@@ -647,7 +641,7 @@ model Subscription {
   plan         Plan         @relation(fields: [planId], references: [id])
 }
 
-// ──────────────────── Филиалы, склады, кассы ────────────────────
+// ---------- филиалы, склады, кассы ----------
 
 model Branch {
   id             String    @id @default(uuid(7)) @db.Uuid
@@ -697,18 +691,18 @@ model Warehouse {
   @@index([organizationId, branchId])
 }
 
-/// Касса (ККМ) — точка продажи, зарегистрированная в ОФД.
+/// касса (ККМ), которая зарегана в ОФД
 model CashRegister {
   id                 String      @id @default(uuid(7)) @db.Uuid
   organizationId     String      @db.Uuid
   branchId           String      @db.Uuid
-  warehouseId        String      @db.Uuid // склад, с которого списывается товар
-  moneyAccountId     String      @db.Uuid // денежный ящик кассы
+  warehouseId        String      @db.Uuid // с какого склада списываем
+  moneyAccountId     String      @db.Uuid // денежный ящик
   name               String
   ofdProvider        OfdProvider @default(MOCK)
   registrationNumber String? // РНМ в КГД
   serialNumber       String? // заводской номер ККМ
-  ofdConfig          Json? // зашифрованные токены/идентификаторы ОФД
+  ofdConfig          Json? // токены ОФД, зашифрованы
   isActive           Boolean     @default(true)
   createdAt          DateTime    @default(now())
   updatedAt          DateTime    @updatedAt
@@ -725,7 +719,7 @@ model CashRegister {
   @@index([organizationId, branchId])
 }
 
-// ───────────────────────────── Деньги ─────────────────────────────
+// ---------- деньги ----------
 
 model MoneyAccount {
   id             String           @id @default(uuid(7)) @db.Uuid
@@ -733,7 +727,7 @@ model MoneyAccount {
   branchId       String?          @db.Uuid
   name           String
   type           MoneyAccountType
-  balance        BigInt           @default(0) // кэш; источник истины — MoneyTransaction
+  balance        BigInt           @default(0) // просто кэш, правда в MoneyTransaction
   bankName       String?
   iban           String?
   createdAt      DateTime         @default(now())
@@ -750,7 +744,7 @@ model MoneyAccount {
   @@index([organizationId])
 }
 
-/// Статья доходов / расходов.
+/// статья доходов/расходов
 model MoneyCategory {
   id             String           @id @default(uuid(7)) @db.Uuid
   organizationId String           @db.Uuid
@@ -769,7 +763,7 @@ model MoneyCategory {
   @@index([organizationId])
 }
 
-/// Движение денег. amount всегда > 0, знак определяется type.
+/// движение денег. amount всегда > 0, плюс или минус смотрим по type
 model MoneyTransaction {
   id             String               @id @default(uuid(7)) @db.Uuid
   organizationId String               @db.Uuid
@@ -802,7 +796,7 @@ model MoneyTransaction {
   @@index([organizationId, supplierId])
 }
 
-// ───────────────────────────── Номенклатура ─────────────────────────────
+// ---------- товары ----------
 
 model Unit {
   id             String    @id @default(uuid(7)) @db.Uuid
@@ -810,7 +804,7 @@ model Unit {
   name           String // «Штука»
   shortName      String // «шт»
   code           String? // код единицы для ЭСФ/СНТ
-  isFractional   Boolean   @default(false) // кг, л, м — дробное количество
+  isFractional   Boolean   @default(false) // кг, л, м - можно дробное
   deletedAt      DateTime?
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
@@ -837,7 +831,7 @@ model Category {
   @@index([organizationId, parentId])
 }
 
-/// Карточка товара или услуги. Продаётся и учитывается всегда вариант (SKU).
+/// карточка товара/услуги. продаём и считаем всегда вариант (SKU)
 model Product {
   id             String      @id @default(uuid(7)) @db.Uuid
   organizationId String      @db.Uuid
@@ -851,7 +845,7 @@ model Product {
   vatMode        VatMode     @default(DEFAULT)
   vatRateBp      Int? // только для vatMode = CUSTOM
   tnvedCode      String? // ТН ВЭД для ЭСФ/СНТ
-  ntin           String?     @db.VarChar(13) // код товара в Национальном каталоге (НКТ)
+  ntin           String?     @db.VarChar(13) // код из Нац. каталога
   isActive       Boolean     @default(true)
   createdAt      DateTime    @default(now())
   updatedAt      DateTime    @updatedAt
@@ -871,12 +865,12 @@ model ProductVariant {
   id             String    @id @default(uuid(7)) @db.Uuid
   organizationId String    @db.Uuid
   productId      String    @db.Uuid
-  name           String? // «Чёрный / 128 ГБ»; null — единственный вариант
+  name           String? // "Чёрный / 128 ГБ", null если вариант один
   sku            String
   attributes     Json? // { "Цвет": "Чёрный", "Память": "128 ГБ" }
   price          BigInt // розничная цена
   purchasePrice  BigInt    @default(0) // последняя закупочная
-  minStock       Decimal?  @db.Decimal(14, 3) // минимальный остаток для уведомления
+  minStock       Decimal?  @db.Decimal(14, 3) // ниже этого - предупреждаем
   isActive       Boolean   @default(true)
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
@@ -913,7 +907,7 @@ model Barcode {
   @@index([variantId])
 }
 
-/// Цена варианта в конкретном филиале. Нет строки — действует ProductVariant.price.
+/// цена в конкретном филиале. если строки нет, берём ProductVariant.price
 model BranchPrice {
   organizationId String   @db.Uuid
   branchId       String   @db.Uuid
@@ -933,7 +927,7 @@ model ProductImage {
   id             String   @id @default(uuid(7)) @db.Uuid
   organizationId String   @db.Uuid
   productId      String   @db.Uuid
-  url            String // ключ в S3-совместимом хранилище
+  url            String // ключ в S3
   sortOrder      Int      @default(0)
   createdAt      DateTime @default(now())
 
@@ -943,16 +937,16 @@ model ProductImage {
   @@index([productId])
 }
 
-// ───────────────────────────── Склад ─────────────────────────────
+// ---------- склад ----------
 
-/// Текущий остаток (кэш поверх StockMovement). Обновляется в одной транзакции с движением.
+/// текущий остаток. это кэш поверх StockMovement, обновляю в той же транзакции
 model StockBalance {
   organizationId String   @db.Uuid
   warehouseId    String   @db.Uuid
   variantId      String   @db.Uuid
   quantity       Decimal  @default(0) @db.Decimal(14, 3)
-  reserved       Decimal  @default(0) @db.Decimal(14, 3) // под заказы сервиса
-  avgCost        BigInt   @default(0) // средняя себестоимость единицы, тиын
+  reserved       Decimal  @default(0) @db.Decimal(14, 3) // под заказы
+  avgCost        BigInt   @default(0) // средняя себестоимость за штуку, в тиынах
   updatedAt      DateTime @updatedAt
 
   organization Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
@@ -963,7 +957,7 @@ model StockBalance {
   @@index([organizationId, variantId])
 }
 
-/// Партия прихода — для себестоимости по FIFO.
+/// партия прихода, для FIFO
 model StockLot {
   id             String   @id @default(uuid(7)) @db.Uuid
   organizationId String   @db.Uuid
@@ -984,14 +978,14 @@ model StockLot {
   @@index([organizationId])
 }
 
-/// Журнал движений товара. Только добавление; исправление — сторнирующей записью.
+/// все движения товара. только дописываем, ошибку исправляем обратной записью
 model StockMovement {
   id             String            @id @default(uuid(7)) @db.Uuid
   organizationId String            @db.Uuid
   warehouseId    String            @db.Uuid
   variantId      String            @db.Uuid
   type           StockMovementType
-  quantity       Decimal           @db.Decimal(14, 3) // со знаком: + приход, − расход
+  quantity       Decimal           @db.Decimal(14, 3) // + приход, - расход
   unitCost       BigInt
   totalCost      BigInt // со знаком
   sourceType     String // "sale" | "stock_document" | "service_order"
@@ -1009,7 +1003,7 @@ model StockMovement {
   @@index([organizationId, sourceType, sourceId])
 }
 
-/// Складской документ: приход, перемещение, списание, инвентаризация.
+/// складской документ: приход, перемещение, списание, ревизия
 model StockDocument {
   id                String              @id @default(uuid(7)) @db.Uuid
   organizationId    String              @db.Uuid
@@ -1047,10 +1041,10 @@ model StockDocumentItem {
   organizationId String   @db.Uuid
   documentId     String   @db.Uuid
   variantId      String   @db.Uuid
-  quantity       Decimal  @db.Decimal(14, 3) // для INVENTORY = countedQty − expectedQty
+  quantity       Decimal  @db.Decimal(14, 3) // у ревизии = посчитали - было
   unitCost       BigInt   @default(0)
-  expectedQty    Decimal? @db.Decimal(14, 3) // учётный остаток на момент ревизии
-  countedQty     Decimal? @db.Decimal(14, 3) // фактически посчитано
+  expectedQty    Decimal? @db.Decimal(14, 3) // сколько было по учёту
+  countedQty     Decimal? @db.Decimal(14, 3) // сколько насчитали
 
   organization Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   document     StockDocument  @relation(fields: [documentId], references: [id], onDelete: Cascade)
@@ -1061,7 +1055,7 @@ model StockDocumentItem {
   @@index([organizationId])
 }
 
-// ─────────────────────── Закупки и поставщики ───────────────────────
+// ---------- закупки, поставщики ----------
 
 model Supplier {
   id             String    @id @default(uuid(7)) @db.Uuid
@@ -1073,7 +1067,7 @@ model Supplier {
   email          String?
   address        String?
   iban           String?
-  balance        BigInt    @default(0) // кэш взаиморасчётов: > 0 — мы должны поставщику
+  balance        BigInt    @default(0) // > 0 значит мы должны поставщику
   note           String?
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
@@ -1088,7 +1082,7 @@ model Supplier {
   @@index([organizationId, name])
 }
 
-/// Заявка на закупку: на склад или под конкретный заказ клиента.
+/// заявка на закупку, на склад или под заказ клиента
 model PurchaseRequest {
   id             String                @id @default(uuid(7)) @db.Uuid
   organizationId String                @db.Uuid
@@ -1130,7 +1124,7 @@ model PurchaseRequestItem {
   @@index([requestId])
 }
 
-/// Заказ поставщику.
+/// заказ поставщику
 model PurchaseOrder {
   id             String              @id @default(uuid(7)) @db.Uuid
   organizationId String              @db.Uuid
@@ -1176,22 +1170,22 @@ model PurchaseOrderItem {
   @@index([orderId])
 }
 
-// ───────────────────────── Касса: смены и чеки ─────────────────────────
+// ---------- касса: смены и чеки ----------
 
 model Shift {
   id             String      @id @default(uuid(7)) @db.Uuid
   organizationId String      @db.Uuid
   registerId     String      @db.Uuid
-  number         Int // сквозной номер смены по кассе
+  number         Int // номер смены по кассе, подряд
   status         ShiftStatus @default(OPEN)
   openedById     String      @db.Uuid
   closedById     String?     @db.Uuid
   openedAt       DateTime    @default(now())
   closedAt       DateTime?
   openingCash    BigInt      @default(0)
-  expectedCash   BigInt? // расчётный остаток наличных при закрытии
-  actualCash     BigInt? // фактически пересчитано
-  totals         Json? // снимок Z-отчёта: суммы по типам оплат, возвраты, НДС, кол-во чеков
+  expectedCash   BigInt? // сколько налички должно быть при закрытии
+  actualCash     BigInt? // сколько реально насчитали
+  totals         Json? // Z-отчёт: суммы по оплатам, возвраты, НДС, сколько чеков
 
   organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   register       CashRegister    @relation(fields: [registerId], references: [id])
@@ -1206,7 +1200,7 @@ model Shift {
   @@index([registerId, status])
 }
 
-/// Внесение / изъятие наличных.
+/// внесение / изъятие налички
 model CashOperation {
   id             String            @id @default(uuid(7)) @db.Uuid
   organizationId String            @db.Uuid
@@ -1225,35 +1219,35 @@ model CashOperation {
   @@index([organizationId])
 }
 
-/// Чек продажи или возврата. id генерирует клиент — это ключ идемпотентности офлайн-синхронизации.
+/// чек продажи или возврата. id генерит клиент, по нему не даём продать дважды при офлайне
 model Sale {
   id              String     @id @default(uuid(7)) @db.Uuid
   organizationId  String     @db.Uuid
   branchId        String     @db.Uuid
   registerId      String     @db.Uuid
-  shiftId         String?    @db.Uuid // null у DRAFT/PARKED до пробития
+  shiftId         String?    @db.Uuid // у черновика/отложенного ещё нет
   warehouseId     String     @db.Uuid
   type            SaleType   @default(SALE)
   status          SaleStatus @default(DRAFT)
-  number          String? // присваивается при завершении
-  refundOfId      String?    @db.Uuid // исходный чек для возврата
+  number          String? // даём когда чек пробит
+  refundOfId      String?    @db.Uuid // какой чек возвращаем
   customerId      String?    @db.Uuid
   cashierId       String     @db.Uuid
   serviceOrderId  String?    @db.Uuid
   deviceId        String?    @db.Uuid
-  // Суммы (тиын). total = subtotal − discountTotal; НДС включён в цену.
+  // суммы в тиынах. total = subtotal - discountTotal, НДС уже внутри цены
   subtotal        BigInt     @default(0)
   discountTotal   BigInt     @default(0)
   total           BigInt     @default(0)
   vatTotal        BigInt     @default(0)
-  costTotal       BigInt     @default(0) // себестоимость → маржа
+  costTotal       BigInt     @default(0) // себестоимость, для маржи
   paidTotal       BigInt     @default(0)
   changeAmount    BigInt     @default(0) // сдача
   bonusSpent      BigInt     @default(0)
   bonusEarned     BigInt     @default(0)
   comment         String?
   isOffline       Boolean    @default(false) // пробит без связи
-  clientCreatedAt DateTime? // время на устройстве
+  clientCreatedAt DateTime? // время на телефоне
   completedAt     DateTime?
   createdAt       DateTime   @default(now())
   updatedAt       DateTime   @updatedAt
@@ -1286,7 +1280,7 @@ model Sale {
   @@index([organizationId, status])
 }
 
-/// Позиция чека. Название, цена и ставка НДС фиксируются на момент продажи.
+/// строка чека. название, цену и НДС запоминаем как было в момент продажи
 model SaleItem {
   id             String  @id @default(uuid(7)) @db.Uuid
   organizationId String  @db.Uuid
@@ -1298,8 +1292,8 @@ model SaleItem {
   unitName       String
   quantity       Decimal @db.Decimal(14, 3)
   price          BigInt // цена за единицу до скидки
-  discountAmount BigInt  @default(0) // скидка на строку, включая долю скидки на чек
-  total          BigInt // round(price × quantity) − discountAmount
+  discountAmount BigInt  @default(0) // скидка на строку + её кусок от скидки на чек
+  total          BigInt // round(price * quantity) - discountAmount
   vatRateBp      Int     @default(0)
   vatAmount      BigInt  @default(0) // НДС в том числе
   costAmount     BigInt  @default(0) // себестоимость строки
@@ -1314,13 +1308,13 @@ model SaleItem {
   @@index([organizationId, variantId])
 }
 
-/// Оплата чека или предоплата заказа. Смешанная оплата = несколько строк.
+/// оплата чека или предоплата. смешанная оплата = несколько строк
 model Payment {
   id             String        @id @default(uuid(7)) @db.Uuid
   organizationId String        @db.Uuid
   saleId         String?       @db.Uuid
   serviceOrderId String?       @db.Uuid
-  accountId      String        @db.Uuid // куда поступили деньги
+  accountId      String        @db.Uuid // куда пришли деньги
   method         PaymentMethod
   status         PaymentStatus @default(PAID)
   amount         BigInt
@@ -1337,7 +1331,7 @@ model Payment {
   @@index([organizationId, createdAt])
 }
 
-/// Фискальный документ в ОФД (через адаптер). Один на чек / операцию с наличными / отчёт.
+/// фискальный документ в ОФД (через адаптер), один на чек / операцию / отчёт
 model FiscalReceipt {
   id              String            @id @default(uuid(7)) @db.Uuid
   organizationId  String            @db.Uuid
@@ -1350,7 +1344,7 @@ model FiscalReceipt {
   status          FiscalStatus      @default(PENDING)
   fiscalSign      String? // фискальный признак
   receiptNumber   String? // номер чека в ОФД
-  qrUrl           String? // ссылка для проверки чека (кодируется в QR)
+  qrUrl           String? // ссылка проверки чека, она же в QR
   isOffline       Boolean           @default(false) // автономный режим
   attempts        Int               @default(0)
   requestPayload  Json?
@@ -1370,7 +1364,7 @@ model FiscalReceipt {
   @@index([registerId, createdAt])
 }
 
-/// Отправка чека покупателю.
+/// отправка чека покупателю
 model ReceiptDelivery {
   id             String          @id @default(uuid(7)) @db.Uuid
   organizationId String          @db.Uuid
@@ -1387,7 +1381,7 @@ model ReceiptDelivery {
   @@index([saleId])
 }
 
-// ───────────────────────────── Клиенты (CRM) ─────────────────────────────
+// ---------- клиенты ----------
 
 model Customer {
   id               String       @id @default(uuid(7)) @db.Uuid
@@ -1399,7 +1393,7 @@ model Customer {
   bin              String?      @db.VarChar(12)
   address          String?
   birthday         DateTime?    @db.Date
-  cardNumber       String? // скидочная / бонусная карта
+  cardNumber       String? // скидочная/бонусная карта
   discountBp       Int          @default(0) // персональная скидка
   bonusBalance     BigInt       @default(0)
   totalSpent       BigInt       @default(0)
@@ -1445,7 +1439,7 @@ model BonusTransaction {
   @@index([organizationId])
 }
 
-/// Сегмент — сохранённый фильтр по клиентам.
+/// сегмент = сохранённый фильтр по клиентам
 model Segment {
   id             String    @id @default(uuid(7)) @db.Uuid
   organizationId String    @db.Uuid
@@ -1461,7 +1455,7 @@ model Segment {
   @@index([organizationId])
 }
 
-/// SMS-рассылка.
+/// смс рассылка
 model Campaign {
   id             String         @id @default(uuid(7)) @db.Uuid
   organizationId String         @db.Uuid
@@ -1483,7 +1477,7 @@ model Campaign {
   @@index([organizationId, status])
 }
 
-/// Исходящее сообщение (SMS / WhatsApp / email) — рассылки, чеки, уведомления по заказам.
+/// исходящее сообщение (смс / whatsapp / почта): рассылки, чеки, заказы
 model Message {
   id             String          @id @default(uuid(7)) @db.Uuid
   organizationId String          @db.Uuid
@@ -1509,7 +1503,7 @@ model Message {
   @@index([customerId])
 }
 
-/// Звонок из IP-телефонии (приходит вебхуком), привязывается к клиенту по номеру.
+/// звонок из телефонии (приходит вебхуком), клиента ищем по номеру
 model CallRecord {
   id             String        @id @default(uuid(7)) @db.Uuid
   organizationId String        @db.Uuid
@@ -1534,18 +1528,18 @@ model CallRecord {
   @@index([customerId])
 }
 
-// ─────────────────────────── Заказы и сервис ───────────────────────────
+// ---------- заказы и сервис ----------
 
 model ServiceOrder {
   id             String             @id @default(uuid(7)) @db.Uuid
   organizationId String             @db.Uuid
   branchId       String             @db.Uuid
-  warehouseId    String             @db.Uuid // откуда списываются запчасти
+  warehouseId    String             @db.Uuid // откуда берём запчасти
   number         String
   status         ServiceOrderStatus @default(NEW)
   customerId     String             @db.Uuid
   assigneeId     String?            @db.Uuid // исполнитель
-  itemName       String // что принято: «iPhone 13, чёрный»
+  itemName       String // что принесли, типа "iPhone 13 чёрный"
   serialNumber   String?
   problem        String? // со слов клиента
   diagnosis      String?
@@ -1580,14 +1574,14 @@ model ServiceOrder {
   @@index([organizationId, assigneeId])
 }
 
-/// Запчасть (со склада) или работа в заказе.
+/// запчасть со склада или работа в заказе
 model ServiceOrderItem {
   id             String          @id @default(uuid(7)) @db.Uuid
   organizationId String          @db.Uuid
   orderId        String          @db.Uuid
   kind           ServiceItemKind
   variantId      String?         @db.Uuid
-  performerId    String?         @db.Uuid // кто выполнил работу — для зарплаты
+  performerId    String?         @db.Uuid // кто делал, нужно для зп
   name           String
   quantity       Decimal         @db.Decimal(14, 3)
   price          BigInt
@@ -1602,7 +1596,7 @@ model ServiceOrderItem {
   @@index([orderId])
 }
 
-/// История статусов и комментариев заказа.
+/// история статусов и комментов заказа
 model ServiceOrderEvent {
   id             String              @id @default(uuid(7)) @db.Uuid
   organizationId String              @db.Uuid
@@ -1619,7 +1613,7 @@ model ServiceOrderEvent {
   @@index([orderId, createdAt])
 }
 
-// ───────────────────────────── Зарплата ─────────────────────────────
+// ---------- зарплата ----------
 
 model PayrollRun {
   id             String        @id @default(uuid(7)) @db.Uuid
@@ -1638,7 +1632,7 @@ model PayrollRun {
   @@index([organizationId, periodStart])
 }
 
-/// Начисление сотруднику: оклад + % с продаж + % с заказов ± корректировки.
+/// начисление: оклад + % с продаж + % с заказов +- корректировки
 model PayrollItem {
   id             String    @id @default(uuid(7)) @db.Uuid
   organizationId String    @db.Uuid
@@ -1649,7 +1643,7 @@ model PayrollItem {
   salesBonus     BigInt    @default(0)
   serviceBase    BigInt    @default(0)
   serviceBonus   BigInt    @default(0)
-  adjustment     BigInt    @default(0) // премия (+) / удержание (−)
+  adjustment     BigInt    @default(0) // премия (+) или удержание (-)
   adjustmentNote String?
   total          BigInt    @default(0)
   paidAt         DateTime?
@@ -1662,9 +1656,9 @@ model PayrollItem {
   @@index([organizationId])
 }
 
-// ───────────────────────────── ЭДО ─────────────────────────────
+// ---------- ЭДО ----------
 
-/// Счёт, накладная, акт, ЭСФ, СНТ. payload хранит структуру под ИС ЭСФ.
+/// счёт, накладная, акт, ЭСФ, СНТ. в payload структура под ИС ЭСФ
 model Document {
   id              String         @id @default(uuid(7)) @db.Uuid
   organizationId  String         @db.Uuid
@@ -1681,7 +1675,7 @@ model Document {
   subtotal        BigInt         @default(0) // без НДС
   vatTotal        BigInt         @default(0)
   total           BigInt         @default(0)
-  payload         Json? // тело ЭСФ / СНТ в структуре ИС ЭСФ КГД
+  payload         Json? // тело ЭСФ/СНТ как хочет ИС ЭСФ
   externalId      String? // регистрационный номер в ИС ЭСФ
   externalStatus  String?
   error           String?
@@ -1727,7 +1721,7 @@ model DocumentItem {
   @@index([documentId])
 }
 
-/// Шаблон печатной формы из конструктора (блоки + переменные), рендерится в HTML → PDF.
+/// шаблон печатной формы из конструктора, потом в html -> pdf
 model PrintTemplate {
   id             String    @id @default(uuid(7)) @db.Uuid
   organizationId String    @db.Uuid
@@ -1746,9 +1740,9 @@ model PrintTemplate {
   @@index([organizationId, kind])
 }
 
-// ─────────────────────── Интеграции, API, служебное ───────────────────────
+// ---------- интеграции, api, служебное ----------
 
-/// Подключение внешнего сервиса через адаптер. Секреты в config зашифрованы.
+/// внешний сервис через адаптер, секреты в config зашифрованы
 model Integration {
   id             String          @id @default(uuid(7)) @db.Uuid
   organizationId String          @db.Uuid
@@ -1764,7 +1758,7 @@ model Integration {
   @@unique([organizationId, kind, provider])
 }
 
-/// Ключ публичного API. Хранится только хэш; префикс — для отображения.
+/// ключ публичного api. храним только хэш, префикс чтобы показать в списке
 model ApiKey {
   id             String    @id @default(uuid(7)) @db.Uuid
   organizationId String    @db.Uuid
@@ -1817,11 +1811,11 @@ model WebhookDelivery {
   @@index([status, nextAttemptAt])
 }
 
-/// Уведомление в интерфейсе (низкий остаток, просроченный заказ, ошибка ОФД).
+/// уведомление в интерфейсе (мало товара, просрочен заказ, ошибка ОФД)
 model Notification {
   id             String    @id @default(uuid(7)) @db.Uuid
   organizationId String    @db.Uuid
-  membershipId   String?   @db.Uuid // null — всем, у кого есть право
+  membershipId   String?   @db.Uuid // null = всем у кого есть право
   type           String // "stock.low" | "order.overdue" | "fiscal.failed" | …
   title          String
   body           String?
@@ -1835,7 +1829,7 @@ model Notification {
   @@index([organizationId, membershipId, readAt])
 }
 
-/// Счётчики номеров документов. Инкремент через SELECT … FOR UPDATE.
+/// счётчики номеров документов, инкремент через SELECT ... FOR UPDATE
 model NumberSequence {
   organizationId String @db.Uuid
   key            String // "sale:<registerId>" | "stock_document:RECEIPT" | "service_order" | …
@@ -1846,7 +1840,7 @@ model NumberSequence {
   @@id([organizationId, key])
 }
 
-/// Идемпотентность изменяющих запросов (заголовок Idempotency-Key) — основа офлайн-синхронизации.
+/// чтобы один и тот же запрос не выполнился дважды (Idempotency-Key), на этом держится офлайн
 model IdempotencyKey {
   id             String   @id @default(uuid(7)) @db.Uuid
   organizationId String   @db.Uuid
@@ -1862,38 +1856,38 @@ model IdempotencyKey {
   @@index([createdAt])
 }
 
-// ───────────────────────────── ИИ-помощник ─────────────────────────────
+// ---------- ИИ-помощник ----------
 
 enum AssistantRole {
   USER
   ASSISTANT
-  OPERATOR // живой сотрудник поддержки Kassa
+  OPERATOR // живой человек из поддержки
 }
 
-/// Чат с оператором поддержки внутри диалога: ждёт оператора → оператор отвечает → закрыт.
+/// чат с оператором: ждёт -> оператор ответил -> закрыт
 enum SupportStatus {
   WAITING
   OPEN
   CLOSED
 }
 
-/// Диалог пользователя с ИИ-помощником. orgRef — компания, в которой пользователь работал, когда начал диалог.
-/// Если ИИ не помог, пользователь зовёт оператора: диалог получает supportStatus и попадает в очередь поддержки.
+/// диалог юзера с помощником. orgRef = в какой компании он был когда начал
+/// если бот не помог, зовёт оператора, тогда появляется supportStatus и диалог падает в очередь поддержки
 model AssistantConversation {
   id                 String         @id @default(uuid(7)) @db.Uuid
   userId             String         @db.Uuid
-  orgRef             String?        @db.Uuid // без связи и не «organizationId»: диалог принадлежит пользователю, не арендатору
+  orgRef             String?        @db.Uuid // специально не organizationId: диалог принадлежит юзеру, а не компании
   title              String         @default("Новый диалог")
   messageCount       Int            @default(0)
   supportStatus      SupportStatus?
   supportRequestedAt DateTime?
   supportClosedAt    DateTime?
-  operatorId         String?        @db.Uuid // последний ответивший оператор (без связи: оператора могут разжаловать)
-  userSeenAt         DateTime? // когда пользователь последний раз видел диалог — для счётчика непрочитанных
-  operatorSeenAt     DateTime? // то же для поддержки
+  operatorId         String?        @db.Uuid // кто из поддержки отвечал последним (без связи, его могут снять с роли)
+  userSeenAt         DateTime? // когда юзер последний раз смотрел, для счётчика непрочитанных
+  operatorSeenAt     DateTime? // то же самое для поддержки
   createdAt          DateTime       @default(now())
   updatedAt          DateTime       @updatedAt
-  deletedAt          DateTime? // пользователь «очистил историю»: скрыт от него, остаётся в журнале поддержки
+  deletedAt          DateTime? // юзер очистил историю: ему не видно, у поддержки остаётся
 
   user     User               @relation(fields: [userId], references: [id], onDelete: Cascade)
   messages AssistantMessage[]
@@ -1908,9 +1902,9 @@ model AssistantMessage {
   conversationId   String        @db.Uuid
   role             AssistantRole
   content          String
-  support          Boolean       @default(false) // переписка с оператором: не уходит в ИИ и не тратит дневной лимит вопросов
-  authorId         String?       @db.Uuid // для OPERATOR — кто из поддержки ответил
-  page             String? // раздел интерфейса, где задан вопрос
+  support          Boolean       @default(false) // переписка с оператором: в ИИ не отправляем и в лимит не считаем
+  authorId         String?       @db.Uuid // кто из поддержки ответил
+  page             String? // на какой странице спросили
   model            String?
   stopReason       String?
   inputTokens      Int           @default(0)

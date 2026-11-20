@@ -5,11 +5,8 @@ import { PrismaService } from "./prisma.service";
 const KEY = "system";
 const TTL = 10_000;
 
-/**
- * Глобальные настройки платформы (меняются в админ-панели без перезапуска).
- * Хранятся одной записью SystemSetting; кэш на 10 секунд, сбрасывается при сохранении.
- * Повреждённое или устаревшее значение дополняется значениями по умолчанию.
- */
+// настройки платформы, меняются в админке без перезапуска.
+// одна запись SystemSetting, кэш 10 сек, при сохранении сбрасываю. чего нет - дополняю дефолтами
 @Injectable()
 export class SettingsService {
   private cache?: { at: number; value: SystemSettings };
@@ -20,7 +17,7 @@ export class SettingsService {
     if (this.cache && Date.now() - this.cache.at < TTL) return this.cache.value;
     const row = await this.prisma.systemSetting.findUnique({ where: { key: KEY } });
     const stored = ((row?.value as Record<string, any> | null) ?? {}) as Record<string, any>;
-    // Вложенный блок помощника дополняется отдельно; настройки до появления провайдеров были только для Claude.
+    // блок помощника дополняю отдельно, раньше там был только Claude
     const assistant = stored.assistant ? { ...DEFAULT_SYSTEM_SETTINGS.assistant, ...(stored.assistant.provider ? {} : { provider: "anthropic" }), ...stored.assistant } : DEFAULT_SYSTEM_SETTINGS.assistant;
     const merged = { ...DEFAULT_SYSTEM_SETTINGS, ...stored, assistant };
     const parsed = systemSettingsSchema.safeParse(merged);

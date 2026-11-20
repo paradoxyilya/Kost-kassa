@@ -1,6 +1,6 @@
 import { defineMessages } from "../i18n";
 
-/** Названия групп прав (g.<key>) и прав (по коду) для вкладки «Роли и права». */
+// названия групп (g.<key>) и прав (по коду) для вкладки "Роли и права"
 export const usePermMsg = defineMessages({
   ru: {
     "g.pos": "Касса",
@@ -163,7 +163,7 @@ const SYSTEM_ROLES: Record<string, [string, string, string]> = {
   Бухгалтер: ["Бухгалтер", "Бухгалтер", "Accountant"],
 };
 
-/** Название роли: стандартные роли (созданы при регистрации) — на языке интерфейса, свои роли компании — как назвали. */
+// название роли: стандартные переводим, свои как назвали
 export function useRoleName() {
   const { locale } = usePermMsg();
   const i = locale === "ru" ? 0 : locale === "kk" ? 1 : 2;

@@ -8,7 +8,7 @@ export interface Product {
   unit: string;
   category?: string;
 }
-/** Быстрые суммы наличных (в тиынах): ровно, затем ближайшие круглые купюры выше суммы. */
+// быстрые суммы налички (тиыны): без сдачи, потом ближайшие круглые купюры сверху
 export function quickCash(due: number): number[] {
   const out = [due];
   for (const step of [50000, 100000, 200000, 500000, 1000000, 2000000]) {
@@ -18,7 +18,7 @@ export function quickCash(due: number): number[] {
   }
   return out;
 }
-/** Количество для API: положительное, не больше трёх знаков после запятой. */
+// количество для api: больше нуля, не больше 3 знаков после запятой
 export const validQty = (n: number) => Number.isFinite(n) && n > 0 && Math.abs(Math.round(n * 1000) - n * 1000) < 1e-7;
 export interface CartLine {
   variantId: string;

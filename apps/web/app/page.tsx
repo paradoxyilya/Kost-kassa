@@ -6,7 +6,7 @@ import { Logo } from "@/components/logo";
 import { PromoSlider } from "@/components/promo/promo-slider";
 import { ThemeToggle } from "@/components/theme-toggle";
 
-/** Скриншот интерфейса: светлый и тёмный вариант переключаются вместе с темой. */
+// скрин интерфейса, светлый/тёмный переключается вместе с темой
 function Shot({ name, alt, width, height, priority }: { name: string; alt: string; width: number; height: number; priority?: boolean }) {
   const common = { alt, width, height, loading: priority ? ("eager" as const) : ("lazy" as const), className: "h-auto w-full" };
   return (
@@ -154,12 +154,12 @@ export default function Landing() {
       </header>
 
       <main className="mx-auto max-w-[1200px] px-4 sm:px-8">
-        {/* Первый экран: анимированные рекламные баннеры (тексты и ссылки — components/promo/content.ts) */}
+        {/* первый экран: анимированные баннеры (тексты и ссылки в components/promo/content.ts) */}
         <div className="pt-6 sm:pt-10">
           <PromoSlider />
         </div>
 
-        {/* Факты */}
+        {/* факты */}
         <section className="grid grid-cols-2 border-b border-line-strong py-10 lg:grid-cols-4">
           {FACTS.map(([big, small], i) => (
             <div key={big} className={cn("py-4 pr-6", i % 2 === 1 && "border-l border-line pl-6", i >= 2 && "lg:border-l lg:border-line lg:pl-6", i === 2 && "max-lg:border-l-0 max-lg:pl-0")}>
@@ -169,7 +169,7 @@ export default function Landing() {
           ))}
         </section>
 
-        {/* Главы */}
+        {/* главы */}
         {CHAPTERS.map((c) => (
           <section key={c.id} id={c.id} className="scroll-mt-20 border-b border-line-strong py-16 sm:py-24">
             <div className="grid gap-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16">
@@ -193,18 +193,18 @@ export default function Landing() {
           </section>
         ))}
 
-        {/* Телефон */}
+        {/* телефон */}
         <section className="grid items-center gap-10 border-b border-line-strong py-16 sm:py-24 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-16">
           <div>
             <p className="code text-base text-ink-3">04</p>
-            <h2 className="mt-3 max-w-[18ch] text-xl font-semibold tracking-tight text-ink sm:text-2xl">Мобильное приложение — в разработке</h2>
+            <h2 className="mt-3 max-w-[18ch] text-xl font-semibold tracking-tight text-ink sm:text-2xl">Касса в телефоне</h2>
             <p className="mt-5 max-w-[48ch] text-md text-ink-2">
-              Планируем приложение для Android и iPhone: кассу, ревизию с камерой и обзор для владельца. Ниже показан макет будущего интерфейса.
+              Приложение для Android: касса, склад со сканером на камере и обзор для владельца. Работает с тем же аккаунтом, что и сайт.
             </p>
             <dl className="mt-8">
               {[
-                ["Касса", "Те же чеки, смены и скидки, что и на компьютере."],
-                ["Ревизия", "Пересчёт товара со сканером в руке, прямо у полки."],
+                ["Касса", "Те же чеки, смены и скидки, что и на компьютере. Пропал интернет — чек уйдёт позже."],
+                ["Склад", "Товары, приход, списание и ревизия со сканером в руке, прямо у полки."],
                 ["Для владельца", "Выручка и остатки по всем точкам — где бы вы ни были."],
               ].map(([t, d]) => (
                 <div key={t} className="grid gap-1 border-t border-line py-4 sm:grid-cols-[160px_1fr] sm:gap-6">
@@ -219,7 +219,7 @@ export default function Landing() {
           </div>
         </section>
 
-        {/* Остальные модули */}
+        {/* остальные модули */}
         <section className="border-b border-line-strong py-16 sm:py-24">
           <h2 className="max-w-[20ch] text-xl font-semibold tracking-tight text-ink sm:text-2xl">И всё остальное, что нужно бизнесу</h2>
           <ol className="mt-10 grid gap-x-16 md:grid-cols-2">
@@ -235,7 +235,7 @@ export default function Landing() {
           </ol>
         </section>
 
-        {/* Тарифы */}
+        {/* тарифы */}
         <section id="pricing" className="scroll-mt-20 border-b border-line-strong py-16 sm:py-24">
           <div className="grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16">
             <h2 className="text-xl font-semibold tracking-tight text-ink sm:text-2xl">Честные тарифы</h2>
@@ -292,10 +292,10 @@ export default function Landing() {
               </div>
             ))}
           </div>
-          <p className="mt-2 border-t border-line pt-6 text-base text-ink-3">Дипломный проект: реальные платежи не принимаются. Часть возможностей тарифов находится в разработке.</p>
+          <p className="mt-2 border-t border-line pt-6 text-base text-ink-3">Пока все тарифы бесплатные — оплату подключим позже и заранее предупредим. Часть возможностей ещё в разработке.</p>
         </section>
 
-        {/* Вопросы */}
+        {/* вопросы */}
         <section id="faq" className="scroll-mt-20 grid gap-10 py-16 sm:py-24 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16">
           <h2 className="text-xl font-semibold tracking-tight text-ink sm:text-2xl">Вопросы, которые задают первыми</h2>
           <div className="border-b border-line">
@@ -315,7 +315,7 @@ export default function Landing() {
         </section>
       </main>
 
-      {/* Финал */}
+      {/* финал */}
       <section className="border-t border-line-strong bg-surface">
         <div className="mx-auto flex max-w-[1200px] flex-col items-start justify-between gap-8 px-4 py-16 sm:px-8 lg:flex-row lg:items-end">
           <h2 className="max-w-[18ch] text-2xl font-semibold tracking-tight text-ink sm:text-3xl">Первый чек — через пять минут.</h2>
@@ -333,7 +333,7 @@ export default function Landing() {
         <div className="mx-auto flex max-w-[1200px] flex-col justify-between gap-6 px-4 py-10 text-sm text-ink-3 sm:flex-row sm:items-center sm:px-8">
           <div className="flex items-center gap-4">
             <Logo />
-            <span>Дипломный проект, 2026</span>
+            <span>© 2026 Kassa · Костанай</span>
           </div>
           <nav className="flex flex-wrap gap-x-6 gap-y-2">
             <Link href="/pos" className="hover:text-ink">Касса</Link>

@@ -18,7 +18,7 @@ export class AuditController {
     const db = this.prisma.forOrg(auth.orgId);
     const rows = await db.auditLog.findMany({
       where: cursor ? { id: { lt: cursor } } : {},
-      orderBy: { id: "desc" }, // UUID v7 упорядочен по времени
+      orderBy: { id: "desc" }, // uuid v7 и так по времени
       take: limit + 1,
     });
     const page = rows.slice(0, limit);

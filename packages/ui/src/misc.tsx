@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { cn } from "./cn";
 
-/** Клавиша — подсказка горячей клавиши. */
+// клавиша, подсказка горячей клавиши
 export function Kbd({ children, className, onAccent, desktopOnly }: { children: ReactNode; className?: string; onAccent?: boolean; desktopOnly?: boolean }) {
   return (
     <kbd
@@ -21,7 +21,7 @@ export function Skeleton({ className }: { className?: string }) {
   return <span aria-hidden className={cn("block animate-pulse rounded-sm bg-sunken", className)} />;
 }
 
-/** Пустое состояние: что здесь будет и что сделать. Без иллюстраций. */
+// пустое состояние: что тут будет и что сделать
 export function EmptyState({ icon, title, children, action, className }: { icon?: ReactNode; title: string; children?: ReactNode; action?: ReactNode; className?: string }) {
   return (
     <div className={cn("flex flex-col items-start gap-3 py-12", className)}>
@@ -40,7 +40,7 @@ export interface SegmentedOption<T extends string> {
   label: ReactNode;
 }
 
-/** Переключатель из 2–4 вариантов. */
+// переключатель на 2-4 варианта
 export function Segmented<T extends string>({ value, onChange, options, size = "md", block, className }: { value: T; onChange: (v: T) => void; options: SegmentedOption<T>[]; size?: "md" | "lg"; block?: boolean; className?: string }) {
   return (
     <div role="tablist" className={cn("inline-flex rounded-md border border-line-strong bg-sunken p-0.5", block && "flex w-full", className)}>
@@ -74,7 +74,7 @@ export interface TabItem<T extends string> {
   count?: number;
 }
 
-/** Вкладки раздела — подчёркивание, а не плашки. */
+// вкладки раздела, подчёркиванием
 export function Tabs<T extends string>({ value, onChange, items, className }: { value: T; onChange: (v: T) => void; items: TabItem<T>[]; className?: string }) {
   return (
     <div role="tablist" className={cn("no-scrollbar flex gap-6 overflow-x-auto border-b border-line", className)}>
@@ -101,7 +101,7 @@ export function Tabs<T extends string>({ value, onChange, items, className }: { 
   );
 }
 
-/** Показатель: подпись, крупное число, изменение. */
+// показатель: подпись, большое число, изменение
 export function Stat({ label, value, delta, deltaTone = "neutral", hint, className }: { label: string; value: ReactNode; delta?: string; deltaTone?: "ok" | "bad" | "neutral"; hint?: string; className?: string }) {
   return (
     <div className={cn("flex flex-col gap-2", className)}>

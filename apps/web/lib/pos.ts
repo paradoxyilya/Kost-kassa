@@ -47,12 +47,12 @@ export interface PosSale {
 export const registersKey = ["pos", "registers"] as const;
 export const dashboardKey = ["reports", "dashboard"] as const;
 
-/** Кассы сотрудника и открытая смена. На кассе — первая доступная касса. */
+// кассы сотрудника и открытая смена, на кассе берём первую доступную
 export function useRegisters(enabled: boolean) {
   return useQuery({ queryKey: registersKey, queryFn: () => api<PosRegister[]>("/pos/registers"), enabled, refetchOnWindowFocus: true });
 }
 
-/** После продажи и операций со сменой — обновить остатки, смену и обзор. */
+// после продажи и операций со сменой обновляем остатки, смену и обзор
 export function useAfterPosChange() {
   const qc = useQueryClient();
   return () => {
@@ -79,7 +79,7 @@ export const createSale = (body: {
 
 export type PayMethod = "CASH" | "CARD" | "KASPI_QR";
 export const METHOD_LABEL: Record<PayMethod, string> = { CASH: "Наличные", CARD: "Карта", KASPI_QR: "Kaspi QR" };
-/** Название способа оплаты на языке интерфейса. */
+// способ оплаты на языке интерфейса
 export function useMethodLabel() {
   const { t } = useI18n();
   return (m: PayMethod) => (m === "CASH" ? t("pos.cash") : m === "CARD" ? t("pos.card") : m === "KASPI_QR" ? t("pos.kaspi") : m);
@@ -125,7 +125,7 @@ export const salesKey = ["pos", "sales"] as const;
 export const refundSale = (saleId: string, body: { id: string; registerId: string; items: { saleItemId: string; quantity: number }[]; method: PayMethod; reason?: string }) =>
   api<SaleDetail>(`/pos/sales/${saleId}/refund`, { body });
 
-/** «1 234,50» → 123450 тиын. Пусто или мусор — null. */
+// "1 234,50" -> 123450 тиын. пусто или мусор -> null
 export function parseTenge(v: string): number | null {
   const s = v.replace(/\s/g, "").replace(",", ".");
   if (!s || !/^\d+(\.\d{0,2})?$/.test(s)) return null;

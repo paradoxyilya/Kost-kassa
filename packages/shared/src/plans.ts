@@ -1,4 +1,4 @@
-/** Тарифы. Лимит null — без ограничений. Суммы — в тиынах. Проверяются на бэкенде. */
+// тарифы. лимит null = без лимита, суммы в тиынах. проверяет бэк
 export type PlanCode = "FREE" | "STANDARD" | "UNLIMITED";
 
 export type Feature = "edo" | "serviceOrders" | "purchasing" | "smsCampaigns" | "payroll" | "abc" | "publicApi" | "telephony";

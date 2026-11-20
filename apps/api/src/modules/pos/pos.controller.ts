@@ -8,7 +8,7 @@ import { ReceiptEmailDto } from "../../common/dto";
 
 const uuid = new ParseUUIDPipe({ version: undefined });
 
-/** Журнал чеков видят кассиры (свои чеки) и роли с правом «Видеть чеки других кассиров» (бухгалтер). */
+// чеки видят кассиры (свои) и те у кого есть право видеть чужие (бухгалтер)
 function canSeeSales(auth: OrgContext) {
   if (!can(auth, "pos.sale.create") && !can(auth, "pos.sale.view_all")) throw forbidden();
 }

@@ -12,9 +12,9 @@ import { Amount, Btn, Busy, Chips, Empty, ErrorText, Field, IconBtn, List, Notic
 
 interface InventoryDraft {
   warehouseId: string;
-  /** Посчитанное количество по товару: строка как ввели («12,5»); пусто — товар добавлен, но не посчитан. */
+  // сколько насчитали, строкой как ввели ("12,5"). пусто = добавили но ещё не считали
   quantities: Record<string, string>;
-  /** Отправили, но ответа нет — нельзя слать снова, пока человек не проверит журнал. */
+  // отправили, ответа нет. второй раз не шлём, пока человек не глянет журнал
   uncertain: boolean;
 }
 const num = (v: string) => Number(v.replace(",", "."));
@@ -65,7 +65,7 @@ export default function Inventory() {
       await products.reload();
     } catch (e) {
       setError(e);
-      // Сервер точно отказал (или запрос не ушёл) — можно править и отправлять снова.
+      // сервер точно отказал (или запрос не ушёл), можно править и слать снова
       if (!sent || (e instanceof ApiError && e.status >= 400 && e.status < 500)) await draft.save({ ...d, warehouseId, uncertain: false });
     } finally {
       lock.current = false;

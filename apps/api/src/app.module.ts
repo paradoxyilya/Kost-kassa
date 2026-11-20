@@ -55,7 +55,7 @@ class HealthController {
   }
 }
 
-/** Тестовый почтовый ящик для демонстраций. Вне режима DEV_MAILBOX отвечает 404. */
+// тестовый ящик для показа, без DEV_MAILBOX отдаёт 404
 @Controller("dev/mail")
 class DevMailController {
   constructor(private readonly mail: MailService) {}

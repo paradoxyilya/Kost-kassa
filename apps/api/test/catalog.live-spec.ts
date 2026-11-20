@@ -1,9 +1,7 @@
 import { CatalogService } from "../src/modules/products/catalog.service";
 
-/**
- * Живая проверка Национального каталога (нужен интернет). В обычный прогон не входит:
- *   pnpm --filter @kassa/api exec jest --testRegex "live-spec" test/catalog.live-spec.ts
- */
+// живая проверка Нац. каталога, нужен интернет. в обычный прогон не входит:
+//   pnpm --filter @kassa/api exec jest --testRegex "live-spec" test/catalog.live-spec.ts
 describe("Национальный каталог (живой запрос)", () => {
   const catalog = new CatalogService();
 

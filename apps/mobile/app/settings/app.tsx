@@ -7,7 +7,7 @@ import { useMsg } from "../../src/messages";
 import { usePrefs, type ThemePref } from "../../src/prefs";
 import { Card, ErrorText, IconBtn, Screen, SectionLabel, Segments, Txt, useColors } from "../../src/ui";
 
-/** Настройки приложения на этом телефоне: язык (сохраняется в профиле), тема, вибрация сканера. */
+// настройки на этом телефоне: язык (он сохраняется в профиле), тема, вибрация сканера
 export default function AppSettings() {
   const s = useSession(),
     m = useMsg(),

@@ -8,7 +8,7 @@ export class ApiError extends Error {
     public status: number,
     public code: string,
     message: string,
-    /** Ошибки по полям формы: { phone: "Телефон занят" }. */
+    // ошибки по полям: { phone: "Телефон занят" }
     public fields: Record<string, string> = {},
   ) {
     super(message);
@@ -79,8 +79,8 @@ export class ApiClient {
     this.refreshing = (async () => {
       const token = await this.store.get();
       if (!token) return false;
-      // A refresh is single-use. Remove it BEFORE sending: an interrupted rotation
-      // must never replay a potentially consumed token after restarting the app.
+      // refresh одноразовый, удаляю его ДО отправки: если обновление прервалось,
+      // после перезапуска нельзя слать токен который сервер уже мог сжечь
       await this.store.remove();
       let response: Response;
       try {
@@ -91,10 +91,9 @@ export class ApiClient {
           null,
         );
       } catch (e) {
-        // No connection: the request most likely never reached the server, so the token
-        // is still valid. Keep it and stay signed in — a cashier opening the app without
-        // internet must not be thrown out. (If the response was lost after the server
-        // rotated it, the next refresh fails as before: no worse than signing out now.)
+        // нет связи - запрос скорее всего не дошёл, токен живой. оставляем и не разлогиниваем,
+        // кассира без инета выкидывать нельзя. (если ответ потерялся уже после ротации,
+        // следующий refresh упадёт как раньше, хуже чем выйти сейчас не будет)
         if (generation === this.generation) await this.store.set(token);
         throw e;
       }
@@ -136,10 +135,8 @@ export class ApiClient {
   ): Promise<T> {
     return this.parse<T>(await this.exchange(path, options));
   }
-  /**
-   * Ответ как текст — для потока Server-Sent Events (ИИ-помощник). В React Native fetch
-   * не отдаёт поток по кусочкам, поэтому ответ читается целиком, когда сервер его закончит.
-   */
+  // ответ текстом, для SSE помощника. fetch в RN не отдаёт поток кусками,
+  // так что читаем целиком когда сервер закончит
   async requestText(
     path: string,
     options: { method?: string; body?: unknown; timeoutMs?: number } = {},
@@ -169,10 +166,10 @@ export class ApiClient {
       token &&
       generation === this.generation
     ) {
-      // Another request may already have rotated this access token.
+      // другой запрос мог уже обновить этот access токен
       const ok =
         (this.access !== token && this.access !== null) ||
-        (await this.refresh()); // network error propagates as ApiError(0, "network")
+        (await this.refresh()); // ошибка сети вылетит как ApiError(0, "network")
       if (ok && generation === this.generation)
         response = await this.send(path, method, options.body, this.access, options.timeoutMs);
       else

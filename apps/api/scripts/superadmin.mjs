@@ -1,9 +1,9 @@
-// Выдать или снять роль администратора платформы (SUPERADMIN).
-// Первого администратора назначают только этой командой — из веба роль может выдать лишь другой администратор.
+// выдать / снять админа платформы (SUPERADMIN)
+// первого админа только так и назначаем, с сайта роль выдаёт только другой админ
 //
-//   pnpm --filter @kassa/api superadmin you@company.kz            — выдать
-//   pnpm --filter @kassa/api superadmin you@company.kz --revoke   — снять
-//   pnpm --filter @kassa/api superadmin --list                    — показать всех
+//   pnpm --filter @kassa/api superadmin you@company.kz            выдать
+//   pnpm --filter @kassa/api superadmin you@company.kz --revoke   снять
+//   pnpm --filter @kassa/api superadmin --list                    список
 import { PrismaClient } from "@prisma/client";
 
 const prisma = new PrismaClient();

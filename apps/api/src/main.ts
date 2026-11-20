@@ -11,7 +11,7 @@ import { MemoryLogger } from "./infra/memory-logger";
 
 async function main() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: new MemoryLogger() });
-  // Не «1»: иначе при прямом доступе к API любой подставит свой X-Forwarded-For и обойдёт лимиты по IP.
+  // не "1", иначе если ходить в api напрямую можно подсунуть свой X-Forwarded-For и обойти лимиты
   const trust = env().TRUST_PROXY;
   app.set("trust proxy", /^\d+$/.test(trust) ? Number(trust) : trust === "true" ? true : trust === "false" ? false : trust.split(",").map((s) => s.trim()));
   if (env().DEV_MAILBOX === "true" && env().SMTP_URL) new Logger("Kassa").warn("DEV_MAILBOX включён вместе с SMTP: любой, кто откроет /dev/mail, увидит коды входа. Выключите его, когда почта настроена.");

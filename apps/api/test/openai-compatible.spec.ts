@@ -4,10 +4,8 @@ import type { AddressInfo } from "node:net";
 import { DEFAULT_SYSTEM_SETTINGS } from "@kassa/shared";
 import { AssistantLlm } from "../src/modules/assistant/assistant-llm";
 
-/**
- * Адаптер OpenAI-совместимых нейросетей (Gemini, Groq, OpenRouter, Ollama) против локального сервера,
- * который отвечает так же, как они: SSE-чанки chat.completion.chunk, usage в последнем чанке, [DONE].
- */
+// адаптер openai-совместимых (Gemini, Groq, OpenRouter, Ollama) против локального сервера,
+// который отвечает как они: SSE чанки chat.completion.chunk, usage в последнем, [DONE]
 describe("OpenAI-совместимый провайдер помощника", () => {
   let server: Server;
   let baseUrl: string;
@@ -26,7 +24,7 @@ describe("OpenAI-совместимый провайдер помощника", 
           return res.end(JSON.stringify({ data: [{ id: "models/gemini-free" }, { id: "llama-free" }] }));
         }
         lastBody = JSON.parse(raw);
-        if (lastBody.model === "silent-model") return; // молчит, как перегруженный бесплатный тариф
+        if (lastBody.model === "silent-model") return; // молчит как перегруженный бесплатный тариф
         if (lastBody.model === "busy-model") {
           res.writeHead(503, { "Content-Type": "application/json" });
           return res.end(JSON.stringify({ error: { message: "This model is currently experiencing high demand." } }));

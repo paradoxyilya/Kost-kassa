@@ -24,7 +24,7 @@ const NAV = [
 
 function NavList({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
-  // Значок у «Поддержки»: сколько обращений ждут оператора или ответа.
+  // значок у "Поддержки": сколько обращений ждут оператора
   const support = useQuery({ queryKey: ["admin", "support-counts"], queryFn: () => api<{ waiting: number; unanswered: number }>("/admin/support/counts"), refetchInterval: 15_000 });
   const pending = (support.data?.waiting ?? 0) + (support.data?.unanswered ?? 0);
   return (
@@ -53,7 +53,7 @@ function NavList({ onNavigate }: { onNavigate?: () => void }) {
   );
 }
 
-/** Уведомления администратора: компании, ждущие модерации. */
+// уведомления админа: компании которые ждут модерации
 function Notifications() {
   const pending = useQuery({ queryKey: ["admin", "pending-count"], queryFn: () => api<{ total: number }>("/admin/organizations?status=PENDING&pageSize=1"), refetchInterval: 60_000 });
   const n = pending.data?.total ?? 0;
@@ -65,7 +65,7 @@ function Notifications() {
   );
 }
 
-/** Пускает только администраторов платформы. Права всё равно проверяет сервер — здесь только навигация. */
+// пускаем только админов платформы. права всё равно проверяет сервер, тут просто навигация
 export function RequireSuperadmin({ children }: { children: React.ReactNode }) {
   const { status, me } = useSession();
   const router = useRouter();

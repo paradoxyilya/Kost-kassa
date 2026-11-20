@@ -13,7 +13,7 @@ export interface ReceiptData {
 export const escapeReceiptHtml = (s: string) => s.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
 type ReceiptLocale = "ru" | "kk" | "en";
-/** Подписи чека на трёх языках. Числа и суммы — в одном формате для всех языков. */
+// подписи чека на 3 языках, цифры и суммы везде в одном формате
 export const RECEIPT_TEXT: Record<ReceiptLocale, Record<string, string>> = {
   ru: { bin: "БИН/ИИН", noBin: "не указан", noAddress: "Адрес не указан", test: "ТЕСТОВЫЙ ЧЕК — НЕ ФИСКАЛЬНЫЙ", sale: "Продажа", refund: "Возврат", register: "Касса", rnm: "РНМ", serial: "Заводской №", notSet: "не указан", cashier: "Кассир", vat: "НДС", discount: "Скидка", bonus: "Бонусами", total: "ИТОГО", vatIncl: "В том числе НДС", CASH: "Наличные", CARD: "Карта", KASPI_QR: "Kaspi QR", change: "Сдача", fp: "ФП", waitOfd: "ожидает ОФД", receipt: "Чек", qr: "QR чека", subject: "Чек № {n} — Kassa" },
   kk: { bin: "БСН/ЖСН", noBin: "көрсетілмеген", noAddress: "Мекенжай көрсетілмеген", test: "СЫНАҚ ЧЕГІ — ФИСКАЛДЫ ЕМЕС", sale: "Сату", refund: "Қайтару", register: "Касса", rnm: "ТНН", serial: "Зауыттық №", notSet: "көрсетілмеген", cashier: "Кассир", vat: "ҚҚС", discount: "Жеңілдік", bonus: "Бонуспен", total: "БАРЛЫҒЫ", vatIncl: "Оның ішінде ҚҚС", CASH: "Қолма-қол", CARD: "Карта", KASPI_QR: "Kaspi QR", change: "Қайтарым", fp: "ФБ", waitOfd: "ФДО күтуде", receipt: "Чек", qr: "Чектің QR-коды", subject: "№ {n} чек — Kassa" },

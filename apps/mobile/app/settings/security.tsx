@@ -7,7 +7,7 @@ import { useMsg } from "../../src/messages";
 import { ApiError } from "../../src/core/api-client";
 import { Badge, Btn, Card, ErrorText, Field, FieldError, IconBtn, Notice, Screen, SectionLabel, Txt, useColors } from "../../src/ui";
 
-/** Безопасность: пароль, двухфакторная защита, выход на других устройствах. */
+// безопасность: пароль, 2FA, выйти на других устройствах
 export default function Security() {
   const s = useSession(),
     m = useMsg();
@@ -110,7 +110,7 @@ function TwoFactorCard() {
       setBusy(false);
     }
   };
-  // Ключ показываем группами по 4 — так его проще перепечатать.
+  // ключ по 4 символа, так проще перепечатать
   const grouped = setup?.secret.replace(/(.{4})/g, "$1 ").trim();
   return (
     <>

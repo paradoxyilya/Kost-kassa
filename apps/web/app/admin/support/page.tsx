@@ -41,7 +41,7 @@ const STATUS: Record<SupportStatus, { label: string; tone: "warn" | "ok" | "neut
   OPEN: { label: "В работе", tone: "ok" },
   CLOSED: { label: "Закрыто", tone: "neutral" },
 };
-/** Список и открытая переписка обновляются сами: новые обращения и ответы пользователей видны без перезагрузки. */
+// список и открытый чат обновляются сами, новые обращения видно без перезагрузки
 const POLL_LIST_MS = 10_000;
 const POLL_CHAT_MS = 4000;
 
@@ -85,7 +85,7 @@ function Chat({ id, onBack }: { id: string; onBack: () => void }) {
     const el = listRef.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [count]);
-  // Открыли переписку — она прочитана: обновляем счётчики в списке и меню.
+  // открыли переписку = прочитали, обновляем счётчики
   useEffect(() => {
     void qc.invalidateQueries({ queryKey: ["admin", "support-list"] });
     void qc.invalidateQueries({ queryKey: ["admin", "support-counts"] });
@@ -136,7 +136,7 @@ function Chat({ id, onBack }: { id: string; onBack: () => void }) {
       <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
         <ul className="flex flex-col gap-3">
           {d.messages.map((m, i) => {
-            // Граница между перепиской с ИИ и с оператором.
+            // граница где кончился бот и начался оператор
             const startsSupport = m.support && !d.messages[i - 1]?.support;
             return (
               <li key={m.id} className="flex flex-col gap-3">

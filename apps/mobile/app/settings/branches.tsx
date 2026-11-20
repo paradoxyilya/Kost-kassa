@@ -1,8 +1,5 @@
-/**
- * Филиалы, кассы и склады. Список филиалов → карточка филиала с его кассами и складами.
- * Формы — в нижних листах; удаление — с подтверждением. Лимиты тарифа и «закройте смену»
- * проверяет сервер, его ответ показывается как есть.
- */
+// филиалы, кассы, склады. список филиалов -> карточка филиала с кассами и складами.
+// формы в нижних листах, удаление с подтверждением. лимиты тарифа и "закройте смену" проверяет сервер, показываю как есть
 import { useState } from "react";
 import { View } from "react-native";
 import { router } from "expo-router";
@@ -38,7 +35,7 @@ interface Register {
 }
 type Locations = { warehouses: Warehouse[]; registers: Register[] };
 
-/** Ошибки zod/сервера → { поле: текст }. */
+// ошибки zod/сервера -> { поле: текст }
 function fieldErrors(e: unknown): Record<string, string> | null {
   if (e instanceof ApiError && Object.keys(e.fields).length) return e.fields;
   return null;
@@ -241,7 +238,7 @@ function BranchDetail({ branch, locations, canDelete, reload, onBack, onDeleted 
   );
 }
 
-/** Подтверждение удаления: текст последствий и красная кнопка. */
+// подтверждение удаления
 function ConfirmSheet({ confirm, onClose, onError }: { confirm: { text: string; run: () => Promise<void> } | null; onClose: () => void; onError: (e: unknown) => void }) {
   const s = useSession(),
     m = useMsg();
@@ -288,7 +285,7 @@ function BranchSheet({ branch, onClose, onSaved }: { branch: Branch | "new" | nu
   const isNew = branch === "new";
   const key = branch === null ? "" : isNew ? "new" : branch.id;
   const [state, setState] = useState<{ key: string; name: string; address: string; phone: string }>({ key: "", name: "", address: "", phone: "" });
-  // Заполняем форму при открытии (другой филиал или «новый»).
+  // заполняем форму когда открыли (другой филиал или новый)
   if (state.key !== key) setState({ key, name: isNew || !branch ? "" : branch.name, address: isNew || !branch ? "" : (branch.address ?? ""), phone: isNew || !branch ? "" : (branch.phone ?? "") });
   const [fields, setFields] = useState<Record<string, string>>({}),
     [error, setError] = useState<unknown>(null),

@@ -188,7 +188,7 @@ export default function StockPage() {
                 <Button variant="primary" icon={<Plus size={16} />} onClick={() => setAdding(true)}>
                   {t("addOwn")}
                 </Button>
-                {/* Попробовать — в демо-режиме: настоящий склад не засоряем выдуманными товарами. */}
+                {/* попробовать - через демо, настоящий склад не засоряем */}
                 <Button icon={<PlayCircle size={16} />} onClick={() => setDemo(true)}>
                   {t("tryDemo")}
                 </Button>
@@ -228,7 +228,7 @@ export default function StockPage() {
             </EmptyState>
           ) : (
             <>
-              {/* Десктоп и планшет — таблица */}
+              {/* комп и планшет - таблица */}
               <div className="hidden overflow-x-auto md:block">
                 <Table>
                   <thead>
@@ -289,7 +289,7 @@ export default function StockPage() {
                 </Table>
               </div>
 
-              {/* Телефон — список */}
+              {/* телефон - список */}
               <ul className="flex flex-col border-t border-line md:hidden">
                 {rows.map((p) => {
                   const lv = level(p, t);

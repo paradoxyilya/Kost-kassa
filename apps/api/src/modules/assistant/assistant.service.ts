@@ -10,7 +10,7 @@ import { AssistantLlm, type LlmStream } from "./assistant-llm";
 import { KASSA_KNOWLEDGE } from "./knowledge";
 import { SupportService } from "./support.service";
 
-const HISTORY_LIMIT = 40; // последних сообщений диалога, которые уходят модели
+const HISTORY_LIMIT = 40; // сколько последних сообщений шлём модели
 const PAGE_NAMES: Record<string, string> = {
   "/dashboard": "Обзор",
   "/stock": "Товары и склад",
@@ -25,7 +25,7 @@ function startOfDay() {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate());
 }
 
-/** Понятное человеку сообщение вместо ошибки SDK. Порядок — от частного к общему. */
+// нормальный текст для человека вместо ошибки SDK. сначала частные случаи, потом общие
 function explain(e: unknown): { message: string; log: boolean } {
   if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) return { message: "Помощник не настроен: администратору нужно проверить ключ API нейросети.", log: true };
   if (e instanceof Anthropic.RateLimitError) return { message: "Помощнику сейчас пишут слишком многие (или исчерпан бесплатный лимит). Попробуйте через минуту.", log: true };
@@ -49,7 +49,7 @@ export class AssistantService {
     private readonly support: SupportService,
   ) {}
 
-  /** Вопросы к ИИ за сегодня. Переписка с оператором лимит не тратит. */
+  // сколько вопросов задали сегодня. переписка с оператором не считается
   private async usedToday(userId: string) {
     return this.prisma.assistantMessage.count({ where: { role: "USER", support: false, createdAt: { gte: startOfDay() }, conversation: { userId } } });
   }
@@ -70,17 +70,17 @@ export class AssistantService {
     });
   }
 
-  /** Переписка: ответы ИИ и, если звали оператора, его сообщения. Открытие отмечает её прочитанной. */
+  // переписка (бот + оператор если звали). открыл = прочитал
   messages(auth: AuthContext, id: string) {
     return this.support.userView(auth, id);
   }
 
-  /** «Очистить историю»: диалог скрывается от пользователя (поддержка видит его в журнале). */
+  // "очистить историю": юзеру прячем, поддержка всё равно видит
   async remove(auth: AuthContext, id?: string) {
     await this.prisma.assistantConversation.updateMany({ where: { userId: auth.userId, deletedAt: null, ...(id ? { id } : {}) }, data: { deletedAt: new Date() } });
   }
 
-  /** Контекст пользователя — меняется между запросами, поэтому идёт после закэшированной базы знаний. */
+  // контекст юзера меняется, поэтому идёт после закэшированной базы знаний
   private async context(auth: AuthContext, page?: string) {
     const [user, membership] = await Promise.all([
       this.prisma.user.findUniqueOrThrow({ where: { id: auth.userId }, select: { fullName: true, locale: true } }),
@@ -101,10 +101,8 @@ export class AssistantService {
       .join("\n");
   }
 
-  /**
-   * Вопрос → потоковый ответ (Server-Sent Events). События: meta (id диалога), delta (кусок текста),
-   * done (итог), error (понятное сообщение). Вопрос и ответ сохраняются в истории.
-   */
+  // вопрос -> ответ потоком (SSE). события: meta (id диалога), delta (кусок текста),
+  // done (конец), error (ошибка). всё сохраняем в историю
   async chat(auth: AuthContext, input: { conversationId?: string; message: string; page?: string }, res: Response, onClose: (cb: () => void) => void) {
     const s = (await this.settings.get()).assistant;
     if (input.conversationId) {
@@ -122,7 +120,7 @@ export class AssistantService {
     conv ??= await this.prisma.assistantConversation.create({ data: { userId: auth.userId, orgRef: auth.orgId, title: input.message.replace(/\s+/g, " ").slice(0, 60) } });
 
     const history = await this.prisma.assistantMessage.findMany({
-      where: { conversationId: conv.id, error: null, support: false }, // переписка с оператором — не для ИИ
+      where: { conversationId: conv.id, error: null, support: false }, // переписку с оператором боту не шлём
       orderBy: { createdAt: "desc" },
       take: HISTORY_LIMIT,
       select: { role: true, content: true },
@@ -130,7 +128,7 @@ export class AssistantService {
     await this.prisma.assistantMessage.create({ data: { conversationId: conv.id, role: "USER", content: input.message, page: input.page ?? null } });
 
     const messages: Anthropic.Beta.Messages.BetaMessageParam[] = [...history.reverse().map((m) => ({ role: m.role === "USER" ? ("user" as const) : ("assistant" as const), content: m.content })), { role: "user", content: input.message }];
-    // История начинается с вопроса пользователя — после обрезки по HISTORY_LIMIT первым мог оказаться ответ.
+    // история должна начинаться с вопроса юзера, после обрезки первым мог остаться ответ
     while (messages[0]?.role === "assistant") messages.shift();
 
     res.status(200);
@@ -142,7 +140,7 @@ export class AssistantService {
     const send = (event: string, data: unknown) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
     send("meta", { conversationId: conv.id, title: conv.title });
 
-    // Неизменная часть (база знаний + инструкции администратора) — первым блоком и в кэше; контекст пользователя — после.
+    // база знаний + инструкции админа не меняются, кладу первыми чтобы кэшировалось. контекст юзера после
     const stable = s.instructions ? `${KASSA_KNOWLEDGE}\n\n<operator_instructions>\n${s.instructions}\n</operator_instructions>` : KASSA_KNOWLEDGE;
     const claude = s.provider === "anthropic";
     const params = {
@@ -153,7 +151,7 @@ export class AssistantService {
         { type: "text" as const, text: await this.context(auth, input.page) },
       ],
       messages,
-      // Только для Claude: глубина рассуждений и резервная модель при отказе (Haiku резерв не поддерживает).
+      // это только для Claude: thinking и запасная модель (у Haiku запасной нет)
       ...(claude ? { output_config: { effort: s.effort } } : {}),
       ...(claude && s.model !== "claude-haiku-5-5" ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
     };
@@ -199,7 +197,7 @@ export class AssistantService {
       send("done", { messageId: saved.id, stopReason: final.stop_reason });
     } catch (e) {
       if (aborted || e instanceof Anthropic.APIUserAbortError) {
-        // Пользователь закрыл чат или нажал «Стоп» — сохраняем то, что успело прийти.
+        // закрыл чат или нажал стоп - сохраняем что успело прийти
         if (text) await this.prisma.assistantMessage.create({ data: { conversationId: conv.id, role: "ASSISTANT", content: text + " …", stopReason: "aborted" } });
         await this.prisma.assistantConversation.update({ where: { id: conv.id }, data: { messageCount: { increment: text ? 2 : 1 } } });
       } else {

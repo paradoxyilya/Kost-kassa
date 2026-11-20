@@ -6,7 +6,7 @@ import { Button, Field, Input, useToast } from "@kassa/ui";
 import { api } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 
-/** Печать чека (58/80 мм) и отправка на почту — на языке интерфейса кассира. */
+// печать чека (58/80 мм) и отправка на почту, на языке кассира
 export function ReceiptActions({ saleId, demoReceipt }: { saleId?: string; demoReceipt?: ReceiptData }) {
   const { t, locale } = useI18n();
   const [width, setWidth] = useState<58 | 80>(80);

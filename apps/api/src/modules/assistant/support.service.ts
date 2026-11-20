@@ -6,19 +6,16 @@ import { PrismaService } from "../../infra/prisma.service";
 
 const ACTIVE = ["WAITING", "OPEN"] as const;
 
-/**
- * Чат с живым оператором поддержки Kassa. Работает поверх диалога с ИИ-помощником: если ИИ не помог,
- * пользователь нажимает «Позвать оператора» — диалог встаёт в очередь (WAITING), оператор видит всю
- * переписку с ИИ и отвечает (OPEN), затем одна из сторон закрывает обращение (CLOSED).
- * Обмен сообщениями — опросом раз в несколько секунд: без WebSocket, чтобы работать за любым прокси.
- */
+// чат с живым оператором, работает поверх диалога с ботом. бот не помог -> юзер жмёт "Позвать оператора",
+// диалог встаёт в очередь (WAITING), оператор видит всю переписку и отвечает (OPEN), потом кто-то закрывает (CLOSED).
+// сообщения забираем опросом раз в пару секунд. вебсокеты не стал, чтобы работало за любым прокси
 @Injectable()
 export class SupportService {
   constructor(private readonly prisma: PrismaService) {}
 
-  // ── Сторона пользователя ──
+  // со стороны юзера
 
-  /** Позвать оператора: в текущем диалоге или в новом. Повторный вызов в активном обращении ничего не ломает. */
+  // позвать оператора, в этом диалоге или новом. если уже позвал, второй раз ничего не сломает
   async request(auth: AuthContext, input: { conversationId?: string; message?: string; page?: string }) {
     let conv = input.conversationId ? await this.prisma.assistantConversation.findFirst({ where: { id: input.conversationId, userId: auth.userId, deletedAt: null } }) : null;
     if (input.conversationId && !conv) throw notFound("Диалог");
@@ -50,7 +47,7 @@ export class SupportService {
     return this.userView(auth, id);
   }
 
-  /** Активное обращение пользователя и число непрочитанных ответов — для значка на кнопке помощника. */
+  // открытое обращение и сколько непрочитанных, для значка на кнопке
   async userSummary(userId: string) {
     const conv = await this.prisma.assistantConversation.findFirst({
       where: { userId, deletedAt: null, supportStatus: { in: [...ACTIVE] } },
@@ -62,7 +59,7 @@ export class SupportService {
     return { conversationId: conv.id, status: conv.supportStatus, unread };
   }
 
-  /** Переписка глазами пользователя; заодно отмечает её прочитанной. */
+  // переписка для юзера, заодно помечаем прочитанной
   async userView(auth: AuthContext, id: string) {
     const conv = await this.ownConversation(auth, id);
     await this.prisma.assistantConversation.update({ where: { id }, data: { userSeenAt: new Date() } });
@@ -76,7 +73,7 @@ export class SupportService {
     return conv;
   }
 
-  // ── Сторона поддержки (суперадмин) ──
+  // со стороны поддержки (суперадмин)
 
   async list(input: { q?: string; status: "active" | "WAITING" | "OPEN" | "CLOSED" | "all"; page: number; pageSize: number }) {
     const q = input.q?.trim();
@@ -88,7 +85,7 @@ export class SupportService {
       this.prisma.assistantConversation.count({ where }),
       this.prisma.assistantConversation.findMany({
         where,
-        // Сначала ждущие оператора — дольше всех ждавшие наверху; затем остальные по свежести.
+        // сверху те кто ждёт оператора, кто дольше ждёт - выше. потом остальные по свежести
         orderBy: [{ supportStatus: "asc" }, { updatedAt: "desc" }],
         skip: (input.page - 1) * input.pageSize,
         take: input.pageSize,
@@ -126,7 +123,7 @@ export class SupportService {
     };
   }
 
-  /** Счётчики для значка в меню админки. */
+  // счётчики для значка в меню админки
   async counts() {
     const [waiting, open] = await Promise.all([
       this.prisma.assistantConversation.count({ where: { supportStatus: "WAITING" } }),
@@ -136,7 +133,7 @@ export class SupportService {
     return { waiting, unanswered: unread.filter((n) => n > 0).length };
   }
 
-  /** Вся переписка, включая ответы ИИ до вызова оператора, — чтобы не переспрашивать пользователя. */
+  // вся переписка, вместе с ответами бота, чтобы не переспрашивать юзера
   async adminView(id: string) {
     const conv = await this.prisma.assistantConversation.findUnique({
       where: { id },
@@ -167,7 +164,7 @@ export class SupportService {
     if (!conv || !conv.supportStatus) throw notFound("Обращение");
     const now = new Date();
     await this.addMessage(id, "OPERATOR", message, { authorId: auth.userId });
-    // Ответ в закрытом обращении снова открывает его: пользователь увидит сообщение в окне помощника.
+    // если ответили в закрытое обращение - открываем снова, юзер увидит в окне помощника
     await this.prisma.assistantConversation.update({ where: { id }, data: { supportStatus: "OPEN", operatorId: auth.userId, operatorSeenAt: now, supportClosedAt: null } });
     return this.adminView(id);
   }
@@ -179,7 +176,7 @@ export class SupportService {
     return this.adminView(id);
   }
 
-  // ── Общее ──
+  // общее
 
   private async addMessage(conversationId: string, role: "USER" | "OPERATOR", content: string, extra: { authorId?: string; page?: string | null } = {}) {
     await this.prisma.$transaction([
@@ -193,7 +190,7 @@ export class SupportService {
     return (await this.operatorNames([id])).get(id) ?? null;
   }
 
-  /** Пользователю показываем только имя оператора (без фамилии и почты). */
+  // юзеру показываем только имя оператора, без фамилии и почты
   private async operatorNames(ids: (string | null)[]) {
     const unique = [...new Set(ids.filter((x): x is string => !!x))];
     if (!unique.length) return new Map<string, string>();

@@ -1,6 +1,6 @@
 import { defineMessages } from "../i18n";
 
-/** Первый экран после регистрации: «С чего начнём?». */
+// первый экран после регистрации "С чего начнём?"
 export const useStartMsg = defineMessages({
   ru: {
     "empty.title": "Завести свои товары",

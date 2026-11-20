@@ -4,7 +4,7 @@ import { Public } from "../../common/auth-context";
 import { PrismaService } from "../../infra/prisma.service";
 import { SettingsService } from "../../infra/settings.service";
 
-/** Публичные справочники, которые ведёт администратор платформы: налоговые режимы, ОКЭД, объявление. */
+// публичные справочники которые ведёт админ: налоговые режимы, ОКЭД, объявление
 @ApiTags("Справочники")
 @Controller("reference")
 export class ReferenceController {

@@ -1,8 +1,5 @@
-/**
- * Роли и права: список ролей → редактор с правами по группам (переключатели, «Все / Ничего» на группу).
- * Роль владельца не меняется; у стандартных ролей меняются права, но не название; свою роль можно удалить,
- * если она никому не назначена.
- */
+// роли и права: список -> редактор с правами по группам (переключатели, "Все / Ничего").
+// роль владельца не трогаем, у стандартных меняются права но не название, свою можно удалить если никому не назначена
 import { useState } from "react";
 import { Pressable, Switch, View } from "react-native";
 import { router } from "expo-router";
@@ -108,7 +105,7 @@ function RoleEditor({ role, canManage, onBack, onDone }: { role: Role | null; ca
     try {
       if (isNew) await s.client.request("/roles", { body: p.data });
       else await s.client.request(`/roles/${role!.id}`, { method: "PATCH", body: p.data });
-      // Права своей роли меняют то, что видно в приложении, — перечитываем профиль.
+      // поменяли права своей роли - перечитываем профиль, а то в приложении останется старое
       if (role && role.id === s.me?.membership?.role?.id) await s.reload();
       onDone(isNew ? m("ro.created") : m("ro.saved"));
     } catch (e) {

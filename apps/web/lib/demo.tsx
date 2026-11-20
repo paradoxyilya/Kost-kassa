@@ -3,11 +3,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { useSession } from "./session";
 
-/**
- * Демо-режим: интерфейс показывает выдуманный магазин с продажами, чтобы было видно, как выглядят
- * выручка, отчёты и склад. Настоящие данные компании не трогаются. Переключатель запоминается
- * в этом браузере отдельно для каждой компании.
- */
+// демо-режим: показываем выдуманную точку с продажами, чтобы было видно как выглядят выручка, отчёты и склад.
+// настоящие данные не трогаем. переключатель запоминается в браузере для каждой компании отдельно
 interface DemoValue {
   demo: boolean;
   setDemo: (on: boolean) => void;
@@ -39,7 +36,7 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
         if (on) localStorage.setItem(key(orgId), "1");
         else localStorage.removeItem(key(orgId));
       } catch {
-        // Хранилище недоступно (приватный режим) — режим действует до перезагрузки.
+        // хранилище недоступно (приватный режим) - работает до перезагрузки
       }
     },
     [orgId],

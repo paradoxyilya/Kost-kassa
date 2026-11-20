@@ -42,10 +42,8 @@ export class OrganizationsService {
     private readonly settings: SettingsService,
   ) {}
 
-  /**
-   * Создаёт компанию со всем, что нужно для первого чека: роли, владелец,
-   * филиал, склад, счета, касса, единицы измерения, статьи денег, пробный период.
-   */
+  // создаёт компанию со всем для первого чека: роли, владелец, филиал, склад, счета,
+  // касса, единицы, статьи денег, пробный период
   async create(auth: AuthContext, input: CreateOrganizationInput) {
     return this.prisma.$transaction(async (tx) => {
       if (input.fullName) await tx.user.update({ where: { id: auth.userId }, data: { fullName: input.fullName } });
@@ -53,7 +51,7 @@ export class OrganizationsService {
     });
   }
 
-  /** Создание компании внутри чужой транзакции — например, вместе с пользователем при регистрации. */
+  // то же, но внутри чужой транзакции (при регистрации вместе с юзером)
   async createInTx(tx: Prisma.TransactionClient, auth: Pick<AuthContext, "userId" | "ip" | "userAgent">, details: OrganizationDetails) {
     const trialPlan = await tx.plan.findUniqueOrThrow({ where: { code: "UNLIMITED" } });
     const settings = await this.settings.get();

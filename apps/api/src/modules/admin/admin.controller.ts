@@ -23,10 +23,8 @@ import { AdminOrganizationsService } from "./admin-organizations.service";
 import { AdminSystemService } from "./admin-system.service";
 import { AdminUsersService } from "./admin-users.service";
 
-/**
- * Админ-панель платформы. Все маршруты — только для SUPERADMIN (проверка по базе на каждый запрос),
- * каждое изменение пишется в AdminAuditLog с IP и причиной.
- */
+// админка платформы. всё только для SUPERADMIN (проверяем в базе каждый раз),
+// любое изменение пишется в AdminAuditLog с IP и причиной
 @ApiTags("Админ-панель платформы")
 @ApiBearerAuth()
 @Roles("SUPERADMIN")
@@ -40,7 +38,7 @@ export class AdminController {
     private readonly support: SupportService,
   ) {}
 
-  // ── Обзор и мониторинг ──
+  // обзор, мониторинг
 
   @Get("overview")
   @ApiOperation({ summary: "Ключевые метрики: компании, кассы, чеки за день, ARR, регистрации за 30 дней, нагрузка сервера" })
@@ -54,7 +52,7 @@ export class AdminController {
     return this.system.health();
   }
 
-  // ── Компании ──
+  // компании
 
   @Get("organizations")
   @ApiOperation({ summary: "Компании: поиск по названию / БИН / ИИН, фильтр по статусу и тарифу, пагинация" })
@@ -86,7 +84,7 @@ export class AdminController {
     return this.orgs.setMemberRole(auth, id, dto.roleId);
   }
 
-  // ── Пользователи ──
+  // юзеры
 
   @Get("users")
   @ApiOperation({ summary: "Пользователи всей платформы с привязками к компаниям" })
@@ -114,7 +112,7 @@ export class AdminController {
     return this.users.resetPassword(auth, id);
   }
 
-  // ── Журналы ──
+  // журналы
 
   @Get("logs")
   @ApiOperation({ summary: "Журналы: действия администраторов, действия в компаниях, предупреждения и ошибки сервера" })
@@ -122,7 +120,7 @@ export class AdminController {
     return this.system.logs(query);
   }
 
-  // ── Настройки и справочники ──
+  // настройки, справочники
 
   @Get("settings")
   settings() {
@@ -152,7 +150,7 @@ export class AdminController {
     await this.system.okedDelete(auth, String(code).slice(0, 6));
   }
 
-  // ── ИИ-помощник ──
+  // помощник
 
   @Get("assistant/stats")
   @ApiOperation({ summary: "Помощник: вопросы, активные диалоги, расход токенов и кэш, ошибки" })
@@ -178,7 +176,7 @@ export class AdminController {
     return this.assistant.conversation(id);
   }
 
-  // ── Поддержка: чат с пользователями ──
+  // поддержка, чат с юзерами
 
   @Get("support")
   @ApiOperation({ summary: "Обращения в поддержку: ждут оператора, в работе, закрытые; поиск по почте, имени, теме" })

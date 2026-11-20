@@ -4,11 +4,9 @@ import { DEFAULT_SYSTEM_SETTINGS } from "@kassa/shared";
 import { AssistantLlm } from "../src/modules/assistant/assistant-llm";
 import { KASSA_KNOWLEDGE } from "../src/modules/assistant/knowledge";
 
-/**
- * Живая проверка помощника на настоящем Gemini (нужен GEMINI_API_KEY в apps/api/.env и интернет).
- * В обычный прогон не входит:
- *   pnpm --filter @kassa/api exec jest --testRegex "live-spec" test/assistant.live-spec.ts
- */
+// живая проверка помощника на настоящем Gemini (нужен GEMINI_API_KEY в apps/api/.env и интернет).
+// в обычный прогон не входит, запускать так:
+//   pnpm --filter @kassa/api exec jest --testRegex "live-spec" test/assistant.live-spec.ts
 describe("Помощник на Gemini (живой запрос)", () => {
   beforeAll(() => {
     const line = readFileSync(join(__dirname, "..", ".env"), "utf8").match(/^GEMINI_API_KEY="?([^"\r\n]+)"?/m);

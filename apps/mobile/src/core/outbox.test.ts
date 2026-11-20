@@ -20,7 +20,7 @@ describe("очередь офлайн-чеков", () => {
     expect(sent).toEqual([1]);
     expect(r).toMatchObject({ sent: 1, offline: true });
     expect(r.list.map((x) => [x.id, x.attempts])).toEqual([["s2", 1], ["s3", 0]]);
-    // Связь вернулась — уходит остаток, в том же порядке.
+    // связь вернулась, уходит остальное в том же порядке
     const again = await flush(r.list, async (b) => void sent.push(b.n));
     expect(sent).toEqual([1, 2, 3]);
     expect(again).toMatchObject({ sent: 2, offline: false, list: [] });
@@ -33,7 +33,7 @@ describe("очередь офлайн-чеков", () => {
     });
     expect(r.sent).toBe(1);
     expect(r.list).toEqual([expect.objectContaining({ id: "s1", failed: true, error: "Смена закрыта" })]);
-    // Помеченный чек сам больше не отправляется.
+    // помеченный чек сам больше не уходит
     const send = jest.fn();
     await flush(r.list, send);
     expect(send).not.toHaveBeenCalled();

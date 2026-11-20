@@ -1,6 +1,6 @@
 import { defineMessages } from "../i18n";
 
-/** «Клиенты» и бонусная программа. */
+// клиенты и бонусы
 export const useCustMsg = defineMessages({
   ru: {
     "error": "Что-то пошло не так. Попробуйте ещё раз.",

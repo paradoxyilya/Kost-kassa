@@ -34,7 +34,7 @@ interface DocDetail extends Omit<DocRow, "positions" | "warehouse"> {
 
 const ICON: Record<DocType, React.ReactNode> = { RECEIPT: <PackagePlus size={24} />, WRITE_OFF: <PackageMinus size={24} />, INVENTORY: <ClipboardCheck size={24} /> };
 
-/** Тексты документа на языке интерфейса + дата и текст ошибки. */
+// тексты документа на языке интерфейса + дата и ошибка
 function useDocText(type?: DocType) {
   const { t, dateLocale } = useStockMsg();
   const m = type ? { title: t(`${type}.title`), one: t(`${type}.one`), empty: t(`${type}.empty`), icon: ICON[type], create: t(`${type}.create`) } : null;
@@ -53,7 +53,7 @@ const num = (v: string) => {
   return s === "" || !/^\d+(\.\d{0,3})?$/.test(s) ? null : Number(s);
 };
 
-/** Журнал документов одного типа + кнопка создания. */
+// журнал документов одного типа + кнопка создать
 export function StockDocs({ type, products, canCreate }: { type: DocType; products: Product[]; canCreate: boolean }) {
   const [page, setPage] = useState(1);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -236,10 +236,8 @@ function Line({ k, v }: { k: string; v: string }) {
 type Draft = { qty: Record<string, string>; cost: Record<string, string>; order: string[]; supplier: string; reason: string; comment: string };
 const emptyDraft = (): Draft => ({ qty: {}, cost: {}, order: [], supplier: "", reason: "", comment: "" });
 
-/**
- * Форма документа. Товары добавляются поиском или сканером (код + Enter). На ревизии повторный скан того же товара прибавляет 1.
- * Черновик хранится в браузере: случайно закрытая вкладка не теряет посчитанное.
- */
+// форма документа. товары поиском или сканером (код + Enter), на ревизии повторный скан = +1.
+// черновик в браузере, если случайно закрыл вкладку - посчитанное не пропадёт
 function DocEditor({ type, products, onClose, onDone }: { type: DocType; products: Product[]; onClose: () => void; onDone: (id: string) => void }) {
   const toast = useToast();
   const qc = useQueryClient();
@@ -265,7 +263,7 @@ function DocEditor({ type, products, onClose, onDone }: { type: DocType; product
     try {
       localStorage.setItem(draftKey, JSON.stringify(draft));
     } catch {
-      /* приватный режим — черновик не сохраняется */
+      /* приватный режим, черновик не сохранится */
     }
   }, [draft, draftKey]);
 
@@ -312,7 +310,7 @@ function DocEditor({ type, products, onClose, onDone }: { type: DocType; product
     else if (q) toast({ tone: "bad", title: t("notFound"), description: t("notFoundText", { q }) });
   };
 
-  // Только строки с введённым количеством; на ревизии пустое поле = «не считали».
+  // берём только строки где ввели количество, на ревизии пусто = не считали
   const rows = lines.map((p) => ({ p, q: num(draft.qty[p.id] ?? ""), c: parseTenge(draft.cost[p.id] ?? "") }));
   const filled = rows.filter((r) => r.q != null && (type === "INVENTORY" || r.q > 0));
   const invalid = rows.some((r) => (draft.qty[r.p.id] ?? "") !== "" && r.q == null);
@@ -336,7 +334,7 @@ function DocEditor({ type, products, onClose, onDone }: { type: DocType; product
       try {
         localStorage.removeItem(draftKey);
       } catch {
-        /* нет доступа к хранилищу */
+        /* нет доступа к хранилищу, ну и ладно */
       }
       void qc.invalidateQueries({ queryKey: productsKey });
       void qc.invalidateQueries({ queryKey: stockDocsKey });

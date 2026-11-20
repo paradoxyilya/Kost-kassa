@@ -2,11 +2,8 @@ import { HttpStatus, Injectable, Logger } from "@nestjs/common";
 import { env, RECAPTCHA_TEST_SECRET } from "../config/env";
 import { AppError } from "../common/errors";
 
-/**
- * Проверка Google reCAPTCHA v2 («Я не робот») на сервере.
- * Токен одноразовый и живёт 2 минуты — его проверяет Google, подделать на клиенте нельзя.
- * Без токена или при ошибке связи с Google запрос отклоняется (fail closed).
- */
+// проверка гугл капчи на сервере. токен одноразовый, живёт 2 минуты, проверяет сам гугл.
+// нет токена или гугл не ответил - не пускаем
 @Injectable()
 export class CaptchaService {
   private readonly logger = new Logger("Captcha");
@@ -19,20 +16,17 @@ export class CaptchaService {
     return env().RECAPTCHA_SECRET_KEY === RECAPTCHA_TEST_SECRET;
   }
 
-  /** Тестовые ключи Google существуют только для v2 — с ними версия всегда v2. */
+  // тестовые ключи гугла есть только для v2
   get version(): "v2" | "v3" {
     return this.isTestKey ? "v2" : env().RECAPTCHA_VERSION;
   }
 
-  /**
-   * action — для v3: какое действие подтверждает токен («login», «register»).
-   * Токен, полученный для одной формы, не подойдёт для другой.
-   */
+  // action для v3 ("login", "register"), токен от одной формы на другой не прокатит
   async verify(token: string | undefined, ip?: string, action?: string): Promise<void> {
     const fail = () => new AppError("captcha_failed", "Подтвердите, что вы не робот: отметьте галочку ещё раз.", HttpStatus.BAD_REQUEST, { fields: { captchaToken: "Подтвердите, что вы не робот" } });
     if (!token) throw fail();
 
-    // В e2e-тестах Google недоступен: принимается только специальный токен и только при NODE_ENV=test.
+    // в e2e гугла нет, пускаем спец токен и только при NODE_ENV=test
     if (env().NODE_ENV === "test") {
       if (token !== "test-captcha-ok") throw fail();
       return;

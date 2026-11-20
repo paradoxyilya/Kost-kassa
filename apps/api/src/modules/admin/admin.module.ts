@@ -8,10 +8,7 @@ import { AdminSystemService } from "./admin-system.service";
 import { AdminUsersService } from "./admin-users.service";
 import { ReferenceController } from "./reference.controller";
 
-/**
- * Админ-панель платформы (суперадмин). Зависимости — из глобального InfraModule
- * (Prisma, почта, крипто, настройки, тарифы). Гарды — глобальные AuthGuard и ThrottlerGuard из AppModule.
- */
+// админка (суперадмин). prisma, почта и т.д. берутся из глобального InfraModule, гарды глобальные из AppModule
 @Module({
   imports: [AssistantModule],
   controllers: [AdminController, ReferenceController],

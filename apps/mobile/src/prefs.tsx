@@ -1,17 +1,17 @@
-/** Настройки приложения на этом телефоне: тема и отклик сканера. Хранятся в AsyncStorage, не на сервере. */
+// настройки на этом телефоне: тема и вибрация сканера. лежат в AsyncStorage, на сервер не уходят
 import React, { createContext, useContext, useEffect, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 export type ThemePref = "system" | "light" | "dark";
 export interface Prefs {
   theme: ThemePref;
-  /** Короткая вибрация при скане: успешный — одна, ошибка — две. */
+  // вибрация при скане: ок - одна, ошибка - две
   scanVibrate: boolean;
 }
 export const DEFAULT_PREFS: Prefs = { theme: "system", scanVibrate: true };
 const KEY = "kassa.prefs";
 
-/** Чтение сохранённых настроек: неизвестные и битые значения заменяются значениями по умолчанию. */
+// читаем сохранённые настройки, кривое заменяем дефолтом
 export function parsePrefs(raw: string | null): Prefs {
   try {
     const v = raw ? (JSON.parse(raw) as Partial<Prefs>) : {};

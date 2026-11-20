@@ -5,10 +5,8 @@ import { ApiError } from "./core/api-client";
 import { createDraftRepository, draftKey } from "./core/drafts";
 import { useSession } from "./session";
 export const drafts = createDraftRepository(AsyncStorage);
-/**
- * Данные с сервера для экрана. С `cache: true` последний удачный ответ запоминается на телефоне:
- * без связи экран покажет его (флаг `offline`) — так касса открывается и продаёт без интернета.
- */
+// данные с сервера для экрана. с cache: true последний удачный ответ сохраняется на телефоне,
+// без связи покажем его (флаг offline). так касса работает без инета
 export function useResource<T>(path: string, enabled = true, options: { cache?: boolean } = {}) {
   const { client, me } = useSession();
   const [snapshot, setSnapshot] = useState<{ key: string; data: T } | null>(

@@ -8,7 +8,7 @@ import { PrismaService } from "../../infra/prisma.service";
 
 const T = 100; // тиын в тенге
 
-/** Образцы для продуктового магазина. Штрихкоды — внутримагазинные (префикс 200), с настоящими товарами не пересекаются. */
+// образцы для продуктового. штрихкоды внутренние (префикс 200), с реальными товарами не пересекутся
 const GROCERY: { name: string; category: string; price: number; cost: number; qty: number; min: number; unit?: string }[] = [
   { name: "Вода питьевая негазированная 1 л", category: "Напитки", price: 290, cost: 185, qty: 48, min: 24 },
   { name: "Вода питьевая газированная 0,5 л", category: "Напитки", price: 220, cost: 140, qty: 48, min: 24 },
@@ -32,7 +32,7 @@ const GROCERY: { name: string; category: string; price: number; cost: number; qt
   { name: "Салфетки бумажные, 100 шт", category: "Для дома", price: 320, cost: 190, qty: 20, min: 8 },
 ];
 
-/** EAN-13 с контрольной цифрой. */
+// EAN-13 с контрольной цифрой
 function ean13(base12: string): string {
   const sum = base12.split("").reduce((s, ch, i) => s + Number(ch) * (i % 2 ? 3 : 1), 0);
   return base12 + ((10 - (sum % 10)) % 10);
@@ -113,7 +113,7 @@ export class ProductsService {
       if (input.barcode) await db.barcode.create({ data: { organizationId, variantId: variant.id, code: input.barcode } });
 
       if (input.quantity > 0) {
-        // Начальный остаток — без документа прихода; в журнале движений остаётся запись, себестоимость считается от неё.
+        // начальный остаток без документа прихода, но в журнале движений запись есть и себестоимость от неё
         const warehouse = await db.warehouse.findFirstOrThrow({ where: { organizationId, deletedAt: null }, orderBy: { createdAt: "asc" } });
         const qty = new Prisma.Decimal(input.quantity);
         await db.stockBalance.create({ data: { organizationId, warehouseId: warehouse.id, variantId: variant.id, quantity: qty, avgCost: BigInt(input.purchasePrice) } });
@@ -139,7 +139,7 @@ export class ProductsService {
     return tx ? run(tx) : this.prisma.$transaction(run);
   }
 
-  /** Карточка варианта с товаром — только своей компании и не удалённая. */
+  // вариант с товаром, только своей компании и не удалённый
   private async findVariant(db: Prisma.TransactionClient, auth: OrgContext, id: string) {
     const v = await db.productVariant.findFirst({
       where: { id, organizationId: auth.orgId, deletedAt: null, product: { deletedAt: null } },
@@ -157,10 +157,8 @@ export class ProductsService {
     return v;
   }
 
-  /**
-   * Изменение карточки. Цена — только с правом «Менять цены». В проданных чеках остаются прежние название и цена:
-   * позиции чека хранят снимок на момент продажи.
-   */
+  // правка карточки. цена только с правом "Менять цены". в старых чеках название и цена не поменяются,
+  // там снимок на момент продажи
   async update(auth: OrgContext, id: string, input: UpdateProductInput) {
     if (input.price !== undefined && !can(auth, "catalog.price.manage")) throw forbidden("Менять цену может сотрудник с правом «Менять цены».");
     return this.prisma.$transaction(async (db) => {
@@ -210,10 +208,8 @@ export class ProductsService {
     });
   }
 
-  /**
-   * Удаление товара (мягкое). Товар с остатком удалить нельзя — сначала списание или ревизия на ноль,
-   * иначе деньги в остатке «потеряются». Штрихкод освобождается; история продаж и движений сохраняется.
-   */
+  // удаление мягкое. с остатком удалить нельзя, сначала списать или ревизией в ноль, а то деньги в остатке потеряются.
+  // штрихкод освобождается, история продаж и движений остаётся
   async remove(auth: OrgContext, id: string) {
     await this.prisma.$transaction(async (db) => {
       const v = await this.findVariant(db, auth, id);
@@ -222,13 +218,13 @@ export class ProductsService {
       const now = new Date();
       await db.barcode.deleteMany({ where: { variantId: v.id } });
       await db.productVariant.update({ where: { id: v.id }, data: { deletedAt: now, isActive: false } });
-      // Карточку удаляем, когда у неё не осталось живых вариантов.
+      // если живых вариантов не осталось - удаляем и саму карточку
       if (!(await db.productVariant.count({ where: { productId: v.product.id, deletedAt: null } }))) await db.product.update({ where: { id: v.product.id }, data: { deletedAt: now, isActive: false } });
       await this.audit.log(auth, "product.delete", { type: "Product", id: v.product.id }, { name: v.product.name, barcode: v.barcodes[0]?.code ?? null }, db);
     });
   }
 
-  /** Добавляет набор образцов. Повторный вызов не дублирует товары с тем же названием. */
+  // добавить образцы. второй раз товары с тем же названием не задублирует
   async addSamples(auth: OrgContext) {
     return this.prisma.$transaction(
       async (tx) => {

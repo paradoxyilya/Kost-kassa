@@ -1,9 +1,6 @@
-/**
- * Офлайн-продажи: очередь неотправленных чеков на телефоне и их фоновая отправка.
- * Очередь хранится в AsyncStorage отдельно для сервера, пользователя и компании и переживает
- * перезапуск приложения. Отправка — при запуске, при возврате в приложение, раз в 30 с,
- * пока очередь не пуста, и по кнопке «Отправить сейчас».
- */
+// офлайн продажи: очередь неотправленных чеков и отправка в фоне.
+// лежит в AsyncStorage отдельно на сервер/юзера/компанию, переживает перезапуск.
+// шлём при запуске, когда вернулись в приложение, раз в 30 сек пока есть что слать, и по кнопке "Отправить сейчас"
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { AppState } from "react-native";
 import type { CreateSaleInput } from "@kassa/shared";
@@ -16,7 +13,7 @@ export type SaleOutboxItem = OutboxItem<CreateSaleInput>;
 interface OutboxValue {
   items: SaleOutboxItem[];
   syncing: boolean;
-  /** Время последней удачной отправки — чтобы экраны могли обновить остатки и смену. */
+  // когда последний раз удачно отправили, чтобы экраны обновили остатки и смену
   lastSentAt: number;
   add(body: CreateSaleInput, total: number): Promise<void>;
   sync(): Promise<void>;
@@ -67,8 +64,8 @@ export function OutboxProvider({ children }: { children: React.ReactNode }) {
     try {
       const snapshot = listRef.current;
       const r = await flushQueue(snapshot, (body) => client.request("/pos/sales", { body }));
-      // Пока шла отправка, кассир мог пробить новые чеки офлайн или удалить отклонённый —
-      // сохраняем остаток с учётом этих изменений.
+      // пока слали, кассир мог пробить ещё чеки офлайн или удалить отклонённый,
+      // поэтому сохраняем с учётом этого
       const before = new Set(snapshot.map((x) => x.id));
       const now = new Set(listRef.current.map((x) => x.id));
       const added = listRef.current.filter((x) => !before.has(x.id));

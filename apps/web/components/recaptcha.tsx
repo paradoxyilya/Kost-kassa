@@ -23,9 +23,9 @@ interface CaptchaConfig {
 }
 
 export interface RecaptchaHandle {
-  /** Токен для отправки формы: v2 — от отмеченной галочки (или "" если не отмечена), v3 — получается сейчас. */
+  // токен для формы: v2 - от галочки ("" если не отмечена), v3 - получаем прямо сейчас
   getToken: () => Promise<string>;
-  /** Токен одноразовый: после отправки формы сбрасываем. */
+  // токен одноразовый, после отправки сбрасываем
   reset: () => void;
 }
 
@@ -45,12 +45,10 @@ function loadScript(src: string): Promise<void> {
   return window.__kassaRecaptchaLoad;
 }
 
-/**
- * Защита формы Google reCAPTCHA. Версию и ключ сайта сообщает сервер (/auth/captcha):
- *  • v2 — галочка «Я не робот»;
- *  • v3 — невидимая проверка, токен берётся при отправке формы для конкретного действия.
- * Токен в любом случае проверяет сервер — подделать его в браузере нельзя.
- */
+// гугл капча на форме. версию и ключ говорит сервер (/auth/captcha):
+//  v2 - галочка "я не робот"
+//  v3 - невидимая, токен берём при отправке под конкретное действие
+// токен в любом случае проверяет сервер, в браузере его не подделать
 export function Recaptcha({ action, error, ref }: { action: "login" | "register" | "reset"; error?: string; ref?: Ref<RecaptchaHandle> }) {
   const box = useRef<HTMLDivElement>(null);
   const widget = useRef<number | null>(null);
@@ -79,7 +77,7 @@ export function Recaptcha({ action, error, ref }: { action: "login" | "register"
     if (!cfg) return;
     let cancelled = false;
     if (cfg.version === "v3") {
-      // Загружаем заранее: Google собирает сигналы поведения, пока человек заполняет форму.
+      // грузим заранее, гугл смотрит на поведение пока человек заполняет форму
       void loadScript(`https://www.google.com/recaptcha/api.js?render=${encodeURIComponent(cfg.siteKey)}&hl=ru`).catch(() => {});
       return;
     }

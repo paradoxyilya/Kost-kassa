@@ -1,12 +1,12 @@
 import { uiText } from "./locale";
 const NBSP = "\u00A0";
-const THIN = "\u202F"; // узкий неразрывный пробел между разрядами
+const THIN = " "; // узкий неразрывный пробел между разрядами
 
 function group(n: number): string {
   return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, THIN);
 }
 
-/** Сумма в тиынах (целое) → «12 450 ₸». Тиыны показываются, только если они есть. */
+// тиыны -> "12 450 ₸", копейки показываем только если есть
 export function formatMoney(tiyn: number, opts: { currency?: boolean } = {}): string {
   const { currency = true } = opts;
   const abs = Math.abs(Math.round(tiyn));
@@ -16,7 +16,7 @@ export function formatMoney(tiyn: number, opts: { currency?: boolean } = {}): st
   return (tiyn < 0 ? "−" : "") + body + (currency ? NBSP + "₸" : "");
 }
 
-/** Крупные суммы для дашборда: «1,84 млн ₸». */
+// большие суммы для дашборда: "1,84 млн ₸"
 export function formatMoneyShort(tiyn: number): string {
   const t = tiyn / 100;
   if (Math.abs(t) >= 1_000_000) return (t / 1_000_000).toFixed(2).replace(".", ",") + NBSP + uiText("mln") + NBSP + "₸";

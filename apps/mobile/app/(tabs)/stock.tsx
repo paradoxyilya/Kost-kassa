@@ -1,7 +1,5 @@
-/**
- * Склад: номенклатура с остатками (как раздел «Склад» на сайте), карточка товара и вход в документы —
- * приход, списание, ревизия, перемещение. Новый товар и правка карточки — экран /store/product.
- */
+// склад: товары с остатками как на сайте, карточка товара и документы
+// (приход, списание, ревизия, перемещение). добавить/изменить товар - экран /store/product
 import { useMemo, useState } from "react";
 import { Pressable, View } from "react-native";
 import { router } from "expo-router";
@@ -74,7 +72,7 @@ export default function Stock() {
         </View>
       }
     >
-      {/* Документы: 2×2 плитки, как вкладки склада на сайте */}
+      {/* документы плитками 2 на 2 */}
       {docs.length > 0 && (
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
           {docs.map((d) => (
@@ -178,7 +176,7 @@ export default function Stock() {
   );
 }
 
-/** Карточка товара: цены, коды, остаток. Как боковая панель товара на сайте. */
+// карточка товара: цены, коды, остаток
 function ProductSheet({ product: p, canManage, onClose, onEdit }: { product: StockProduct | null; canManage: boolean; onClose: () => void; onEdit: (p: StockProduct) => void }) {
   const t = useStockMsg(),
     c = useColors();

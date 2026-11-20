@@ -6,7 +6,7 @@ import { env } from "../config/env";
 export class CryptoService {
   private readonly key = createHash("sha256").update(env().APP_SECRET + ":enc").digest();
 
-  /** Хэш с секретом — для одноразовых кодов и токенов. */
+  // хэш с секретом, для кодов и токенов
   hmac(value: string): string {
     return createHmac("sha256", env().APP_SECRET).update(value).digest("hex");
   }
@@ -25,7 +25,7 @@ export class CryptoService {
     return String(randomInt(0, 1_000_000)).padStart(6, "0");
   }
 
-  /** AES-256-GCM: секреты TOTP и ключи интеграций не лежат в базе открытым текстом. */
+  // AES-256-GCM, чтобы секреты 2FA и ключи не лежали в базе открыто
   encrypt(plain: string): string {
     const iv = randomBytes(12);
     const cipher = createCipheriv("aes-256-gcm", this.key, iv);

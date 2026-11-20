@@ -1,6 +1,6 @@
 import { defineMessages } from "../i18n";
 
-/** «Обзор» (дашборд), в том числе демо-режим. */
+// обзор (дашборд) + демо
 export const useDashMsg = defineMessages({
   ru: {
     title: "Обзор",
