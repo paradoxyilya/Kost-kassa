@@ -26,7 +26,7 @@ systemctl restart kassa-api kassa-web
 sleep 8
 systemctl is-active kassa-api kassa-web
 '@
-$remote -replace "`r", '' | ssh -i $key $server 'bash -s'
+$remote -replace "`r", '' | ssh -i $key $server 'tr -d ''\r'' | bash -s'
 if ($LASTEXITCODE -ne 0) { Write-Host 'Что-то пошло не так, старая версия осталась работать.' -ForegroundColor Red }
 else { Write-Host 'Готово: https://kassa-kz.site' -ForegroundColor Green }
 Read-Host 'Enter чтобы закрыть'
