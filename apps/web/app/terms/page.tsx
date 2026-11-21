@@ -10,7 +10,7 @@ export default function TermsPage() {
   return (
     <LegalPage title="Пользовательское соглашение">
       <p>
-        Это соглашение — договор между <strong>{L.operator}</strong>, БИН {L.bin}, {L.city} (далее — «Администрация»), и вами (далее — «Пользователь») об использовании сервиса Kassa: сайта {L.site}, личного кабинета и мобильного приложения (далее — «Сервис»).
+        Это соглашение — договор между <strong>{L.operator}</strong>{L.bin ? `, БИН ${L.bin}` : ""}, {L.city} (далее — «Администрация»), и вами (далее — «Пользователь») об использовании сервиса Kassa: сайта {L.site}, личного кабинета и мобильного приложения (далее — «Сервис»).
       </p>
 
       <h2>1. Принятие условий</h2>
@@ -83,7 +83,7 @@ export default function TermsPage() {
 
       <h2>13. Контакты</h2>
       <p>
-        {L.operator}, БИН {L.bin}, {L.city}. Почта: <a href={`mailto:${L.email}`}>{L.email}</a>.
+        {L.operator}{L.bin ? `, БИН ${L.bin}` : ""}, {L.city}. Почта: <a href={`mailto:${L.email}`}>{L.email}</a>.
       </p>
     </LegalPage>
   );

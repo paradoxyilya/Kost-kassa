@@ -15,7 +15,7 @@ export default function PrivacyPage() {
 
       <h2>1. Кто обрабатывает данные</h2>
       <p>
-        Собственник и оператор персональных данных — <strong>{L.operator}</strong>, БИН {L.bin}, {L.city} (далее — «мы»). По вопросам о персональных данных пишите на <a href={`mailto:${L.email}`}>{L.email}</a>.
+        Собственник и оператор персональных данных — <strong>{L.operator}</strong>{L.bin ? `, БИН ${L.bin}` : ""}, {L.city} (далее — «мы»). По вопросам о персональных данных пишите на <a href={`mailto:${L.email}`}>{L.email}</a>.
       </p>
 
       <h2>2. Какие данные мы собираем</h2>
