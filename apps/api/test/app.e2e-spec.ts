@@ -312,10 +312,28 @@ describe("Авторизация, организации, роли и права
       expect(first.body.refreshToken).not.toBe(session.refreshToken);
       await as(first.body.accessToken).get("/auth/me").expect(200);
 
+      // старый токен через минуту после замены - похоже на кражу, рубим всю цепочку
+      await prisma.session.updateMany({ where: { rotatedAt: { not: null } }, data: { rotatedAt: new Date(Date.now() - 120_000) } });
       const reuse = await http().post("/auth/refresh").send({ refreshToken: session.refreshToken }).expect(401);
       expect(reuse.body.code).toBe("token_reused");
       await http().post("/auth/refresh").send({ refreshToken: first.body.refreshToken }).expect(401);
       await as(first.body.accessToken).get("/auth/me").expect(401);
+    });
+
+    it("быстрый F5: старый токен сразу после замены не выкидывает из аккаунта", async () => {
+      const session = await login("f5@dostyk.kz");
+      // браузер отправил refresh, сервер заменил токен, но ответ до браузера не дошёл (страницу обновили)
+      const lost = await http().post("/auth/refresh").send({ refreshToken: session.refreshToken }).expect(200);
+      // следующая загрузка снова шлёт старый токен - получаем новый, а не выход
+      const again = await http().post("/auth/refresh").send({ refreshToken: session.refreshToken }).expect(200);
+      await as(again.body.accessToken).get("/auth/me").expect(200);
+      // и так несколько раз подряд (каждый раз браузер не успел сохранить новый)
+      for (let i = 0; i < 5; i++) await http().post("/auth/refresh").send({ refreshToken: session.refreshToken }).expect(200);
+      const last = (await http().post("/auth/refresh").send({ refreshToken: session.refreshToken }).expect(200)).body;
+      await as(last.accessToken).get("/auth/me").expect(200);
+      // а после выхода старый токен уже не воскресить
+      await as(last.accessToken).post("/auth/logout").expect(204);
+      expect((await http().post("/auth/refresh").send({ refreshToken: lost.body.refreshToken }).expect(401)).body.code).toBe("token_reused");
     });
 
     it("принимает refresh-токен из httpOnly-cookie", async () => {

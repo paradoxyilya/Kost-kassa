@@ -496,6 +496,7 @@ model Session {
   ip               String?
   expiresAt        DateTime
   revokedAt        DateTime?
+  rotatedAt        DateTime? // заменили новым токеном (а не вышли / не украли) - даёт минуту на повтор
   createdAt        DateTime  @default(now())
 
   user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
