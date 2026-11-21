@@ -282,7 +282,17 @@ export default function RegisterPage() {
               <Button type="submit" variant="primary" size="lg" block disabled={busy}>
                 {busy ? "Отправляем код…" : "Зарегистрироваться"}
               </Button>
-              <p className="text-sm text-ink-3">Нажимая кнопку, вы соглашаетесь с условиями сервиса. Пароль хранится только в виде необратимого хэша.</p>
+              <p className="text-sm text-ink-3">
+                Нажимая кнопку, вы принимаете{" "}
+                <Link href="/terms" target="_blank" className="underline underline-offset-2 hover:text-ink">
+                  Пользовательское соглашение
+                </Link>{" "}
+                и даёте согласие на обработку персональных данных по{" "}
+                <Link href="/privacy" target="_blank" className="underline underline-offset-2 hover:text-ink">
+                  Политике конфиденциальности
+                </Link>
+                .
+              </p>
             </div>
           </form>
         )}

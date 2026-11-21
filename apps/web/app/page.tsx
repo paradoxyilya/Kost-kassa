@@ -339,7 +339,8 @@ export default function Landing() {
             <Link href="/pos" className="hover:text-ink">Касса</Link>
             <Link href="/dashboard" className="hover:text-ink">Кабинет</Link>
             <Link href="/stock" className="hover:text-ink">Склад</Link>
-            <Link href="/design" className="hover:text-ink">Дизайн-система</Link>
+            <Link href="/terms" className="hover:text-ink">Пользовательское соглашение</Link>
+            <Link href="/privacy" className="hover:text-ink">Политика конфиденциальности</Link>
           </nav>
         </div>
       </footer>

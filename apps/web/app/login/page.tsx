@@ -368,6 +368,17 @@ function LoginForm() {
         <Button variant="ghost" block className="mt-3" onClick={() => void submitCode(noAccountCode, true)} disabled={busy}>
           {busy ? "Создаём…" : `Создать новый аккаунт на ${email}`}
         </Button>
+        <p className="mt-3 text-sm text-ink-3">
+          Создавая аккаунт, вы принимаете{" "}
+          <a href="/terms" target="_blank" className="underline underline-offset-2 hover:text-ink">
+            Пользовательское соглашение
+          </a>{" "}
+          и{" "}
+          <a href="/privacy" target="_blank" className="underline underline-offset-2 hover:text-ink">
+            Политику конфиденциальности
+          </a>
+          .
+        </p>
       </div>
     );
   }
