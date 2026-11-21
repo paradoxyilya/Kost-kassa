@@ -1,5 +1,7 @@
 "use client";
 import { LocationSettings } from "@/components/location-settings";
+import { IntegrationsSettings } from "@/components/integrations-settings";
+import { useIntMsg } from "@/lib/messages/integrations";
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -17,7 +19,7 @@ import { usePlanName } from "@/lib/i18n";
 import { useSetMsg } from "@/lib/messages/settings";
 import { usePermMsg, useRoleName } from "@/lib/messages/permissions";
 
-type Tab = "locations" | "company" | "staff" | "roles" | "security" | "plan";
+type Tab = "locations" | "company" | "staff" | "roles" | "security" | "plan" | "integrations";
 
 // перевод и ошибка на языке интерфейса
 function useST() {
@@ -723,11 +725,14 @@ function Settings() {
   const tab = (params.get("tab") as Tab) || "company";
   const canSeeStaff = session.can("staff.view");
   const { t } = useST();
+  const intMsg = useIntMsg();
+  const canIntegrate = session.can("settings.integration.manage");
 
   const items = [
     { value: "company" as const, label: t("tab.company") },
     ...(session.can("settings.branch.manage") ? [{ value: "locations" as const, label: t("tab.locations") }] : []),
     ...(canSeeStaff ? [{ value: "staff" as const, label: t("tab.staff") }, { value: "roles" as const, label: t("tab.roles") }] : []),
+    ...(canIntegrate ? [{ value: "integrations" as const, label: intMsg.t("tab") }] : []),
     { value: "security" as const, label: t("tab.security") },
     { value: "plan" as const, label: t("tab.plan") },
   ];
@@ -742,6 +747,7 @@ function Settings() {
       {tab === "roles" && canSeeStaff && <RolesTab />}
       {tab === "security" && <SecurityTab />}
       {tab === "plan" && <PlanTab />}
+      {tab === "integrations" && canIntegrate && <IntegrationsSettings />}
     </div>
   );
 }

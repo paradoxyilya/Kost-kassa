@@ -84,3 +84,12 @@ export class StockWriteOffDto extends createZodDto(s.stockWriteOffSchema) {}
 export class StockInventoryDto extends createZodDto(s.stockInventorySchema) {}
 export class StockDocListDto extends createZodDto(s.stockDocListSchema) {}
 export class DashboardDto extends createZodDto(s.dashboardSchema) {}
+// интеграции: api, вебхуки, смс, телефония
+export class ApiKeyCreateDto extends createZodDto(s.apiKeyCreateSchema) {}
+export class WebhookDto extends createZodDto(s.webhookSchema) {}
+export class ApiListDto extends createZodDto(s.apiListSchema) {}
+export class ApiCustomerDto extends createZodDto(s.apiCustomerSchema) {}
+export class SmsSettingsDto extends createZodDto(s.smsSettingsSchema) {}
+export class CampaignDto extends createZodDto(s.campaignSchema) {}
+export class CallEventDto extends createZodDto(s.callEventSchema) {}
+export class CallListDto extends createZodDto(s.callListSchema) {}

@@ -17,7 +17,7 @@ async function main() {
   if (env().DEV_MAILBOX === "true" && env().SMTP_URL) new Logger("Kassa").warn("DEV_MAILBOX включён вместе с SMTP: любой, кто откроет /dev/mail, увидит коды входа. Выключите его, когда почта настроена.");
   configure(app);
 
-  const doc = new DocumentBuilder().setTitle("Kassa API").setDescription("REST API облачной ERP Kassa. Суммы — целые тиыны.").setVersion("0.3").addBearerAuth().build();
+  const doc = new DocumentBuilder().setTitle("Kassa API").setDescription("REST API облачной ERP Kassa. Суммы — целые тиыны.").setVersion("1.0").addBearerAuth().addApiKey({ type: "apiKey", in: "header", name: "X-Api-Key", description: "Ключ из Настройки -> Интеграции (kassa_...)" }, "api-key").build();
   SwaggerModule.setup("docs", app, cleanupOpenApiDoc(SwaggerModule.createDocument(app, doc)), { jsonDocumentUrl: "docs/openapi.json" });
 
   await app.listen(env().PORT);

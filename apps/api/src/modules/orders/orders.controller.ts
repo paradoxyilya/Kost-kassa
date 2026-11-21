@@ -1,4 +1,5 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post } from "@nestjs/common";
+import { Body, Controller, Get, Optional, Param, ParseUUIDPipe, Patch, Post } from "@nestjs/common";
+import { WebhooksService } from "../integrations/webhooks.service";
 import { Prisma } from "@prisma/client";
 import { Auth, can, OrgContext, RequirePermission } from "../../common/auth-context";
 import { ServiceOrderDto, OrderStatusDto, OrderPrepayDto, OrderIssueDto } from "../../common/dto";
@@ -9,7 +10,7 @@ import { AppError, notFound } from "../../common/errors";
 import { nextNumber, PosService } from "../pos/pos.service";
 @Controller("orders")
 export class OrdersController {
-  constructor(private readonly db: PrismaService, private readonly plans: PlanLimitsService, private readonly audit: AuditService, private readonly pos: PosService) {}
+  constructor(private readonly db: PrismaService, private readonly plans: PlanLimitsService, private readonly audit: AuditService, private readonly pos: PosService, @Optional() private readonly hooks?: WebhooksService) {}
   private scope(a: OrgContext) { return { organizationId: a.orgId, deletedAt: null, ...(!a.allBranches ? { branchId: { in: a.branchIds } } : {}), ...(!can(a, "orders.view_all") ? { OR: [{ assigneeId: a.membershipId }, { createdById: a.membershipId }] } : {}) }; }
   private async get(a: OrgContext, id: string, tx: Prisma.TransactionClient = this.db) {
     await this.plans.assertFeature(a.orgId, "serviceOrders");
@@ -43,6 +44,7 @@ export class OrdersController {
       if (["ISSUED","CANCELLED"].includes(order.status)) throw new AppError("order_closed","Заказ уже закрыт.",409);
       if (b.status === "CANCELLED" && order.prepaidAmount > 0n) throw new AppError("prepayment_exists","Сначала верните предоплату. Отмена оплаченного заказа недоступна.",409);
       await tx.serviceOrderEvent.create({ data: { organizationId: a.orgId, orderId: id, fromStatus: order.status, toStatus: b.status, actorId: a.membershipId, comment: b.comment } });
+      await this.hooks?.emit(a.orgId, "order.status_changed", { orderId: id, number: order.number, from: order.status, to: b.status, comment: b.comment ?? null }, tx);
       await this.audit.log(a,"order.status",{type:"ServiceOrder",id},{status:b.status},tx);
       return tx.serviceOrder.update({ where:{id},data:{status:b.status,completedAt:b.status === "READY" ? new Date() : null} });
     });

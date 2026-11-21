@@ -12,3 +12,4 @@ export * from "./reports";
 export * from "./orders";
 export * from "./payroll";
 export * from "./documents";
+export * from "./integrations";

@@ -1,4 +1,5 @@
-import { HttpStatus, Injectable } from "@nestjs/common";
+import { HttpStatus, Injectable, Optional } from "@nestjs/common";
+import { WebhooksService } from "../integrations/webhooks.service";
 import { Prisma } from "@prisma/client";
 import { bonusToEarn, maxBonusSpend, POS_FREE_DISCOUNT_PCT, type CashOperationInput, type CloseShiftInput, type CreateSaleInput, type OpenShiftInput, type PosPaymentMethod, type RefundInput, type SalesListInput, type ShiftTotals } from "@kassa/shared";
 import { periodRange, tzOffsetMinutes } from "../reports/reports.service";
@@ -38,7 +39,23 @@ export class PosService {
     private readonly audit: AuditService,
     private readonly ofd: OfdService,
     private readonly mail: MailService,
+    @Optional() private readonly hooks?: WebhooksService,
   ) {}
+
+  // вебхуки после продажи/возврата. если вебхук не встал в очередь - продажу это не ломает
+  private async notify(orgId: string, event: "sale.completed" | "sale.refunded", view: { id: string; items?: { variantId?: string | null }[] }) {
+    if (!this.hooks) return;
+    await this.hooks.emit(orgId, event, view);
+    if (event !== "sale.completed") return;
+    // мало товара: остаток по всем складам опустился ниже минимума
+    const ids = [...new Set((view.items ?? []).map((i) => i.variantId).filter(Boolean))] as string[];
+    if (!ids.length) return;
+    const variants = await this.prisma.productVariant.findMany({ where: { id: { in: ids }, organizationId: orgId, minStock: { not: null } }, select: { id: true, sku: true, minStock: true, product: { select: { name: true } }, balances: { select: { quantity: true } } } });
+    for (const v of variants) {
+      const stock = v.balances.reduce((s, b) => s + Number(b.quantity), 0);
+      if (stock < Number(v.minStock)) await this.hooks.emit(orgId, "stock.low", { productId: v.id, name: v.product.name, sku: v.sku, stock, minStock: Number(v.minStock) });
+    }
+  }
 
   private branchFilter(auth: OrgContext) {
     return auth.allBranches ? {} : { branchId: { in: auth.branchIds } };
@@ -382,7 +399,9 @@ export class PosService {
     }
 
     await this.ofd.send(receiptId).catch(() => undefined); // если ОФД упал, продажа всё равно есть, документ PENDING и дошлём потом
-    return this.saleView(auth, input.id);
+    const view = await this.saleView(auth, input.id);
+    await this.notify(auth.orgId, "sale.completed", view).catch(() => undefined);
+    return view;
   }
 
   // какие чеки видит сотрудник: свои всегда, чужие с правом, и только своих филиалов
@@ -417,7 +436,7 @@ export class PosService {
         refunds: { where: { status: "COMPLETED" }, orderBy: { completedAt: "asc" }, select: { id: true, number: true, total: true, completedAt: true } },
         items: {
           orderBy: { position: "asc" },
-          select: { id: true, name: true, unitName: true, quantity: true, price: true, discountAmount: true, total: true, vatRateBp: true, refundItems: { where: { sale: { status: "COMPLETED" } }, select: { quantity: true } } },
+          select: { id: true, variantId: true, name: true, unitName: true, quantity: true, price: true, discountAmount: true, total: true, vatRateBp: true, refundItems: { where: { sale: { status: "COMPLETED" } }, select: { quantity: true } } },
         },
         payments: { select: { method: true, amount: true } },
         fiscalReceipt: { select: { provider: true, status: true, fiscalSign: true, receiptNumber: true, qrUrl: true } },
@@ -717,6 +736,8 @@ export class PosService {
       throw e;
     }
     await this.ofd.send(receiptId).catch(() => undefined);
-    return this.saleView(auth, input.id);
+    const view = await this.saleView(auth, input.id);
+    await this.notify(auth.orgId, "sale.refunded", view).catch(() => undefined);
+    return view;
   }
 }

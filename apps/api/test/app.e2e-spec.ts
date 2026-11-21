@@ -36,6 +36,7 @@ const fakeLlm = {
 };
 import { configure } from "../src/bootstrap";
 import { PrismaService } from "../src/infra/prisma.service";
+import { SmsService } from "../src/modules/integrations/sms.service";
 
 // большой сквозной тест: вход по коду, компания, роли и права, что компании не видят друг друга,
 // лимиты тарифа, 2FA и т.д. письма ловит локальный smtp, так что отправка настоящая
@@ -1560,6 +1561,91 @@ describe("Авторизация, организации, роли и права
     });
   });
 
+  describe("интеграции: api, вебхуки, смс, телефония", () => {
+    let token: string;
+    let registerId: string;
+    let water: any;
+    const uuid = () => crypto.randomUUID();
+
+    beforeAll(async () => {
+      token = (await registerOwner("integr@dukan.kz", "Дүкен интеграции")).token;
+      await as(token).post("/products/samples").expect(201);
+      water = (await as(token).get("/products")).body.find((p: any) => p.name === "Вода питьевая негазированная 1 л");
+      registerId = (await as(token).get("/pos/registers")).body[0].id;
+      await as(token).post("/pos/shifts", { registerId, openingCash: 0 }).expect(201);
+    });
+
+    it("api-ключ: работает только со своими правами, после отзыва - нет", async () => {
+      const created = (await as(token).post("/integrations/api-keys", { name: "Интернет-магазин", scopes: ["products:read"] }).expect(201)).body;
+      expect(created.key).toMatch(/^kassa_/);
+      const products = (await http().get("/v1/products?limit=5").set("X-Api-Key", created.key).expect(200)).body;
+      expect(products.items).toHaveLength(5);
+      expect(products.nextCursor).toBeTruthy();
+      const next = (await http().get(`/v1/products?limit=5&cursor=${products.nextCursor}`).set("Authorization", `Bearer ${created.key}`).expect(200)).body;
+      expect(next.items[0].id).not.toBe(products.items[0].id);
+      expect((await http().get("/v1/sales").set("X-Api-Key", created.key).expect(403)).body.code).toBe("forbidden");
+      await http().get("/v1/products").expect(401);
+      await http().get("/v1/products").set("X-Api-Key", "kassa_wrong").expect(401);
+      // в списке ключ целиком не светится
+      const list = (await as(token).get("/integrations/api-keys").expect(200)).body;
+      expect(JSON.stringify(list)).not.toContain(created.key);
+      await as(token).delete(`/integrations/api-keys/${created.id}`).expect(204);
+      await http().get("/v1/products").set("X-Api-Key", created.key).expect(401);
+    });
+
+    it("api: клиента можно добавить, повтор по телефону не задваивает", async () => {
+      const key = (await as(token).post("/integrations/api-keys", { name: "Сайт", scopes: ["customers:read", "customers:write"] }).expect(201)).body.key;
+      const a = (await http().post("/v1/customers").set("X-Api-Key", key).send({ fullName: "Ербол", phone: "8 701 555 44 33" }).expect(201)).body;
+      expect(a).toMatchObject({ created: true, phone: "+77015554433" });
+      const b = (await http().post("/v1/customers").set("X-Api-Key", key).send({ fullName: "Ербол 2", phone: "+77015554433" }).expect(201)).body;
+      expect(b).toMatchObject({ created: false, id: a.id });
+    });
+
+    it("вебхуки: только https и не во внутреннюю сеть, продажа ставит событие в очередь", async () => {
+      expect((await as(token).post("/integrations/webhooks", { url: "http://shop.kz/hook", events: ["sale.completed"] }).expect(400)).body.fields.url).toBeDefined();
+      const hook = (await as(token).post("/integrations/webhooks", { url: "https://127.0.0.1/hook", events: ["sale.completed", "stock.low"] }).expect(201)).body;
+      expect(hook.secret).toMatch(/^whsec_/);
+      const test = (await as(token).post(`/integrations/webhooks/${hook.id}/test`).expect(201)).body;
+      expect(test).toMatchObject({ ok: false });
+      expect(test.error).toContain("внутреннюю сеть");
+      await as(token).post("/pos/sales", { id: uuid(), registerId, items: [{ variantId: water.id, quantity: 1 }], payments: [{ method: "CARD", amount: 29000 }] }).expect(201);
+      const deliveries = (await as(token).get(`/integrations/webhooks/${hook.id}/deliveries`).expect(200)).body;
+      expect(deliveries.map((d: any) => d.event)).toContain("sale.completed");
+      expect(deliveries[0].status).toBe("PENDING");
+    });
+
+    it("смс: только клиенты с согласием, тестовый провайдер отправляет", async () => {
+      await as(token).post("/sms/campaigns", { name: "Без провайдера", text: "Скидка 10%" }).expect(201);
+      const draft = (await as(token).get("/sms/campaigns").expect(200)).body[0];
+      expect((await as(token).post(`/sms/campaigns/${draft.id}/send`).expect(400)).body.code).toBe("sms_not_configured");
+      expect((await as(token).put("/sms/settings", { provider: "mobizon" }).expect(400)).body.fields.apiKey).toBeDefined();
+      await as(token).put("/sms/settings", { provider: "test", sender: "Dukan" }).expect(200);
+      await as(token).post("/customers", { fullName: "Согласен", phone: "+77010000001", marketingConsent: true }).expect(201);
+      await as(token).post("/customers", { fullName: "Не согласен", phone: "+77010000002" }).expect(201);
+      const preview = (await as(token).post("/sms/preview", { audience: {} }).expect(201)).body;
+      expect(preview.recipients).toBe(1);
+      const c = (await as(token).post("/sms/campaigns", { name: "Акция", text: "Скидка 10% до воскресенья" }).expect(201)).body;
+      expect((await as(token).post(`/sms/campaigns/${c.id}/send`).expect(201)).body.queued).toBe(1);
+      await as(token).post(`/sms/campaigns/${c.id}/send`).expect(409);
+      await app.get(SmsService).flush();
+      const after = (await as(token).get("/sms/campaigns").expect(200)).body.find((x: any) => x.id === c.id);
+      expect(after.status).toBe("SENT");
+      expect(after.stats.SENT).toBe(1);
+    });
+
+    it("телефония: звонок по ссылке с токеном привязывается к клиенту", async () => {
+      const { url } = (await as(token).post("/telephony/settings").expect(201)).body;
+      const path = new URL(url).pathname.replace(/^\/api/, "");
+      const event = { externalId: "call-1", direction: "INBOUND", from: "8 701 000 00 01", to: "+77172000000", status: "answered", durationSec: 42 };
+      const r = (await http().post(path).send(event).expect(200)).body;
+      expect(r.customerId).toBeTruthy();
+      await http().post(path).send({ ...event, durationSec: 50 }).expect(200);
+      await http().post("/telephony/hook/wrong-token").send(event).expect(401);
+      const calls = (await as(token).get("/telephony/calls").expect(200)).body;
+      expect(calls).toHaveLength(1);
+      expect(calls[0]).toMatchObject({ durationSec: 50, customer: { fullName: "Согласен" } });
+    });
+  });
   describe("двухфакторная защита и пароль", () => {
     const email = "secure@dostyk.kz";
 

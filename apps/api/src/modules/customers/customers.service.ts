@@ -1,4 +1,5 @@
-import { HttpStatus, Injectable } from "@nestjs/common";
+import { HttpStatus, Injectable, Optional } from "@nestjs/common";
+import { WebhooksService } from "../integrations/webhooks.service";
 import { Prisma } from "@prisma/client";
 import type { BonusAdjustInput, BonusSettingsInput, CustomerInput, CustomerListInput, UpdateCustomerInput } from "@kassa/shared";
 import { can, type OrgContext } from "../../common/auth-context";
@@ -31,6 +32,7 @@ export class CustomersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    @Optional() private readonly hooks?: WebhooksService,
   ) {}
 
   async list(auth: OrgContext, q: CustomerListInput) {
@@ -110,6 +112,7 @@ export class CustomersService {
     await this.checkUnique(auth, input);
     const c = await this.prisma.customer.create({ data: { organizationId: auth.orgId, ...this.data(input), fullName: input.fullName } });
     await this.audit.log(auth, "customer.create", { type: "Customer", id: c.id }, { fullName: c.fullName, phone: c.phone });
+    await this.hooks?.emit(auth.orgId, "customer.created", { id: c.id, fullName: c.fullName, phone: c.phone }).catch(() => undefined);
     return this.get(auth, c.id);
   }
 
