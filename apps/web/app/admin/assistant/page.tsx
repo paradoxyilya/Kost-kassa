@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { MessagesSquare } from "lucide-react";
 import { ASSISTANT_MODELS, ASSISTANT_PROVIDERS, assistantProvider, type AssistantProvider, type SystemSettings } from "@kassa/shared";
-import { Badge, Button, EmptyState, Field, formatNumber, formatPercent, Input, Modal, SearchInput, Select, Skeleton, Stat, Switch, Table, Td, Th, Tr, useToast } from "@kassa/ui";
+import { Badge, Button, EmptyState, Field, formatNumber, formatPercent, Input, IntInput, Modal, SearchInput, Select, Skeleton, Stat, Switch, Table, Td, Th, Tr, useToast } from "@kassa/ui";
 import { PageHeader, Section } from "@/components/app-shell";
 import { errorText, fmtDate, Pagination, type Paged } from "@/lib/admin";
 import { api, ApiError } from "@/lib/api";
@@ -61,7 +61,6 @@ function SettingsForm({ all }: { all: SystemSettings }) {
       toast({ tone: "bad", title: "Не сохранилось", description: errorText(e) });
     },
   });
-  const num = (v: string) => Number(v.replace(/\D/g, "").slice(0, 6)) || 0;
   const provider = assistantProvider(s.provider);
   const [models, setModels] = useState<{ models: string[]; configured: boolean; error?: string } | null>(null);
   const [loadingModels, setLoadingModels] = useState(false);
@@ -165,10 +164,10 @@ function SettingsForm({ all }: { all: SystemSettings }) {
             </Field>
           )}
           <Field label="Максимум токенов в ответе" error={errors.maxTokens} hint="Около 0,7 слова на токен. 4000 — с запасом.">
-            <Input numeric inputMode="numeric" value={String(s.maxTokens)} onChange={(e) => setS({ ...s, maxTokens: num(e.target.value) })} />
+            <IntInput maxDigits={6} value={s.maxTokens} onValue={(n) => setS({ ...s, maxTokens: n })} />
           </Field>
           <Field label="Вопросов в сутки на пользователя" error={errors.dailyLimitPerUser}>
-            <Input numeric inputMode="numeric" value={String(s.dailyLimitPerUser)} onChange={(e) => setS({ ...s, dailyLimitPerUser: num(e.target.value) })} />
+            <IntInput maxDigits={6} value={s.dailyLimitPerUser} onValue={(n) => setS({ ...s, dailyLimitPerUser: n })} />
           </Field>
         </div>
         <Field label="Дополнительные инструкции (системный промт)" optional error={errors.instructions} hint="Добавляются к встроенной базе знаний о Kassa. Например: тон общения, контакты поддержки, что делать при жалобах.">

@@ -21,24 +21,29 @@ export interface ModalProps {
 // модалка. на телефоне лист снизу, на компе по центру или панель справа
 export function Modal({ open, onClose, title, description, children, footer, size = "md", side }: ModalProps) {
   const panel = useRef<HTMLDivElement>(null);
+  // onClose почти везде передают стрелкой, она новая на каждый рендер. раньше эффект из-за этого
+  // перезапускался после каждой буквы и забирал фокус из поля - текст "сбрасывался". теперь только при открытии
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
 
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.stopPropagation();
-        onClose();
+        closeRef.current();
       }
     };
     document.addEventListener("keydown", onKey);
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    panel.current?.focus();
+    // если внутри есть autoFocus - не перебиваем его
+    if (!panel.current?.contains(document.activeElement)) panel.current?.focus();
     return () => {
       document.removeEventListener("keydown", onKey);
       document.body.style.overflow = prev;
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 

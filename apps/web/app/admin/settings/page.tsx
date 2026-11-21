@@ -4,7 +4,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { useEffect, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { okedSchema, systemSettingsSchema, type SystemSettings } from "@kassa/shared";
-import { Button, EmptyState, Field, IconButton, Input, Modal, SearchInput, Skeleton, Switch, Table, Td, Th, Tr, useToast } from "@kassa/ui";
+import { Button, EmptyState, Field, IconButton, Input, IntInput, Modal, SearchInput, Skeleton, Switch, Table, Td, Th, Tr, useToast } from "@kassa/ui";
 import { PageHeader, Section } from "@/components/app-shell";
 import { ConfirmModal, errorText, Pagination, type Paged } from "@/lib/admin";
 import { api, ApiError } from "@/lib/api";
@@ -52,7 +52,7 @@ function SettingsForm({ initial }: { initial: SystemSettings }) {
           <Switch checked={s.registrationOpen} onChange={(v) => setS({ ...s, registrationOpen: v })} label="Регистрация новых компаний открыта" hint="Если выключить, форма регистрации вернёт «регистрация временно закрыта». Вход работает." />
           <Switch checked={s.moderateNewOrganizations} onChange={(v) => setS({ ...s, moderateNewOrganizations: v })} label="Модерация новых компаний" hint="Новые компании получают статус «На модерации» и попадают в уведомления админ-панели." />
           <Field label="Пробный период, дней" error={errors.trialDays} hint="Для новых компаний. Уже созданным не меняется.">
-            <Input numeric inputMode="numeric" className="w-32" value={String(s.trialDays)} onChange={(e) => setS({ ...s, trialDays: Number(e.target.value.replace(/\D/g, "").slice(0, 3)) || 0 })} />
+            <IntInput className="w-32" maxDigits={3} value={s.trialDays} onValue={(n) => setS({ ...s, trialDays: n })} />
           </Field>
           <Field label="Объявление для всех пользователей" optional error={errors.announcement} hint="Плашка в кабинете каждой компании. Пусто — объявления нет.">
             <Input value={s.announcement} maxLength={300} placeholder="Например: 20 ноября с 23:00 до 23:30 — плановые работы" onChange={(e) => setS({ ...s, announcement: e.target.value })} />
@@ -80,10 +80,10 @@ function SettingsForm({ initial }: { initial: SystemSettings }) {
       <Section title="Тестовый ОФД" aside="для проверки офлайн-режима кассы">
         <div className="grid max-w-xl gap-4 sm:grid-cols-2">
           <Field label="Задержка ответа, мс" error={errors["ofdMock.latencyMs"]}>
-            <Input numeric inputMode="numeric" value={String(s.ofdMock.latencyMs)} onChange={(e) => setS({ ...s, ofdMock: { ...s.ofdMock, latencyMs: Number(e.target.value.replace(/\D/g, "").slice(0, 5)) || 0 } })} />
+            <IntInput maxDigits={5} value={s.ofdMock.latencyMs} onValue={(n) => setS({ ...s, ofdMock: { ...s.ofdMock, latencyMs: n } })} />
           </Field>
           <Field label="Доля отказов, %" error={errors["ofdMock.failRatePct"]}>
-            <Input numeric inputMode="numeric" value={String(s.ofdMock.failRatePct)} onChange={(e) => setS({ ...s, ofdMock: { ...s.ofdMock, failRatePct: Number(e.target.value.replace(/\D/g, "").slice(0, 3)) || 0 } })} />
+            <IntInput maxDigits={3} value={s.ofdMock.failRatePct} onValue={(n) => setS({ ...s, ofdMock: { ...s.ofdMock, failRatePct: n } })} />
           </Field>
         </div>
         <p className="mt-2 text-sm text-ink-3">Применится, когда касса начнёт отправлять чеки в ОФД (этап 4).</p>
