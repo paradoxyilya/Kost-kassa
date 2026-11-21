@@ -92,4 +92,7 @@ export class ApiCustomerDto extends createZodDto(s.apiCustomerSchema) {}
 export class SmsSettingsDto extends createZodDto(s.smsSettingsSchema) {}
 export class CampaignDto extends createZodDto(s.campaignSchema) {}
 export class CallEventDto extends createZodDto(s.callEventSchema) {}
-export class CallListDto extends createZodDto(s.callListSchema) {}
+export class CallListDto extends createZodDto(s.callListSchema) {}export class EsfSettingsDto extends createZodDto(s.esfSettingsSchema) {}
+export class EsfTicketDto extends createZodDto(s.esfTicketSchema) {}
+export class EsfSessionDto extends createZodDto(s.esfSessionSchema) {}
+export class EsfSendDto extends createZodDto(s.esfSendSchema) {}

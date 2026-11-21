@@ -583,6 +583,25 @@ describe("Авторизация, организации, роли и права
       const other = await registerOwner("docs-spy@hujat.kz", "Чужие документы");
       await as(other.token).get(`/documents/${doc.id}`).expect(404);
     });
+    it("ЭСФ: собирает xml v2 для подписи, без сессии ИС ЭСФ отправить нельзя", async () => {
+      const owner = await registerOwner("esf@hujat.kz", "ЭСФ тест");
+      await as(owner.token).patch("/organization", { bin: "870101300128", address: "г. Костанай, пр. Абая, 26" }).expect(200);
+      const customer = (await as(owner.token).post("/customers", { fullName: "ТОО Покупатель & Ко", type: "COMPANY", bin: "120140001233" }).expect(201)).body;
+      const doc = (await as(owner.token).post("/documents", { type: "ESF", date: "2026-11-22", customerId: customer.id, items: [{ name: "Ремонт <ноутбука>", unitName: "усл", quantity: 1, price: 1500000 }] }).expect(201)).body;
+      const r = (await as(owner.token).post(`/esf/documents/${doc.id}/xml`).expect(201)).body;
+      expect(r.xml).toContain('<v2:invoice xmlns:a="abstractInvoice.esf" xmlns:v2="v2.esf">');
+      expect(r.xml).toContain("<date>22.11.2026</date>");
+      expect(r.xml).toContain("<totalPriceWithTax>15000.00</totalPriceWithTax>");
+      expect(r.xml).toContain("ТОО Покупатель &amp; Ко");
+      expect(r.xml).toContain("Ремонт &lt;ноутбука&gt;");
+      expect(Buffer.from(r.base64, "base64").toString("utf8")).toBe(r.xml);
+      const send = await as(owner.token).post(`/esf/documents/${doc.id}/send`, { signature: "x".repeat(40), certificate: "y".repeat(200) }).expect(401);
+      expect(send.body.code).toBe("esf_session");
+      // счёт-фактура в ЭСФ только для типа ESF
+      const inv = (await as(owner.token).post("/documents", { type: "INVOICE", date: "2026-11-22", customerId: customer.id, items: [{ name: "Х", unitName: "шт", quantity: 1, price: 100 }] }).expect(201)).body;
+      expect((await as(owner.token).post(`/esf/documents/${inv.id}/xml`).expect(400)).body.code).toBe("not_esf");
+      expect((await as(owner.token).get("/esf/settings").expect(200)).body).toMatchObject({ mode: "test", session: null });
+    });
   });
 
   describe("клиенты и бонусы", () => {

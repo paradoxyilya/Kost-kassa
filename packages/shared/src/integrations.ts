@@ -100,3 +100,19 @@ export const callListSchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(50),
   customerId: z.string().uuid().optional(),
 });
+
+// ---------- ЭСФ (ИС ЭСФ КГД) ----------
+
+export const ESF_MODES = ["test", "prod"] as const;
+export const esfSettingsSchema = z.object({ mode: z.enum(ESF_MODES) });
+// шаг 1: тикет на ИИН того, кто подписывает
+export const esfTicketSchema = z.object({ iin: z.string().trim().regex(/^\d{12}$/, "ИИН - 12 цифр") });
+// шаг 2: тикет, подписанный в NCALayer (XMLDSig)
+export const esfSessionSchema = z.object({ signedAuthTicket: z.string().min(50).max(50_000) });
+// отправка: подпись тела ЭСФ (сырой base64 из NCALayer) и сертификат подписанта
+export const esfSendSchema = z.object({
+  signature: z.string().trim().min(20).max(400),
+  certificate: z.string().trim().min(100).max(20_000),
+  signatureType: z.enum(["COMPANY", "OPERATOR"]).default("COMPANY"),
+});
+export type EsfSendInput = z.infer<typeof esfSendSchema>;

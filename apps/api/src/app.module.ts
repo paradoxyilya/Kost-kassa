@@ -43,6 +43,8 @@ import { OrdersController } from "./modules/orders/orders.controller";
 import { SalesReportService } from "./modules/reports/sales-report.service";
 import { DocumentsController } from "./modules/documents/documents.controller";
 import { IntegrationsModule } from "./modules/integrations/integrations.module";
+import { EsfController } from "./modules/documents/esf.controller";
+import { EsfService } from "./modules/documents/esf.service";
 
 @Controller()
 class HealthController {
@@ -71,8 +73,9 @@ class DevMailController {
 
 @Module({
   imports: [InfraModule, AdminModule, AssistantModule, IntegrationsModule, ThrottlerModule.forRoot({ throttlers: [{ name: "default", ttl: 60_000, limit: 240 }], skipIf: () => env().NODE_ENV === "test" })],
-  controllers: [DocumentsController, PayrollController, OrdersController, LocationsController, MoneyController, HealthController, DevMailController, AuthController, OrganizationsController, BranchesController, RolesController, StaffController, AuditController, BillingController, ProductsController, PosController, ReportsController, StockController, PurchasingController, CustomersController],
+  controllers: [DocumentsController, EsfController, PayrollController, OrdersController, LocationsController, MoneyController, HealthController, DevMailController, AuthController, OrganizationsController, BranchesController, RolesController, StaffController, AuditController, BillingController, ProductsController, PosController, ReportsController, StockController, PurchasingController, CustomersController],
   providers: [
+    EsfService,
     MoneyService,
     SalesReportService,
     AuthService,
