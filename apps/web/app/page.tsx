@@ -229,7 +229,7 @@ export default async function Landing() {
                   <Download size={18} />
                   Скачать для Android
                 </a>
-                <p className="mt-3 text-sm text-ink-3">Файл APK, 112 МБ. Android может спросить разрешение на установку из браузера — это нормально. При первом запуске укажите адрес сервера {SITE_HOST}, войдите той же почтой, что и на сайте.</p>
+                <p className="mt-3 text-sm text-ink-3">Файл APK, 112 МБ. Android может спросить разрешение на установку из браузера — это нормально. Сервер уже настроен — просто войдите той же почтой, что и на сайте.</p>
                 <p className="mt-1 hidden text-sm text-ink-3 sm:block">Или наведите камеру телефона на QR-код.</p>
               </div>
             </div>
