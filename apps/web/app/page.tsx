@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { ArrowRight, Check, Minus } from "lucide-react";
+import QRCode from "qrcode";
+import { ArrowRight, Check, Download, Minus } from "lucide-react";
 import { PLANS, TRIAL_DAYS, type Feature } from "@kassa/shared";
 import { cn, formatMoney } from "@kassa/ui";
 import { Logo } from "@/components/logo";
@@ -19,7 +20,12 @@ function Shot({ name, alt, width, height, priority }: { name: string; alt: strin
   );
 }
 
-const cta = "inline-flex h-12 items-center justify-center gap-2 rounded-md px-5 text-md font-medium transition-colors duration-150";
+// apk лежит на сервере отдельно от сайта, nginx отдаёт его сам
+const SITE_HOST = "kassa-kz.site";
+const APK_PATH = "/download/kassa.apk";
+const apkQrPromise = QRCode.toString(`https://${SITE_HOST}${APK_PATH}`, { type: "svg", margin: 0, color: { dark: "#111111", light: "#ffffff" } });
+
+const cta ="inline-flex h-12 items-center justify-center gap-2 rounded-md px-5 text-md font-medium transition-colors duration-150";
 
 const FACTS = [
   ["0 ₸", "касса, склад и клиенты на бесплатном тарифе — без срока"],
@@ -129,7 +135,8 @@ const FAQ = [
   ],
 ];
 
-export default function Landing() {
+export default async function Landing() {
+  const apkQr = (await apkQrPromise).replace("<svg ", '<svg width="104" height="104" ');
   return (
     <div className="bg-bg">
       <header className="sticky top-0 z-40 border-b border-line bg-bg">
@@ -137,6 +144,7 @@ export default function Landing() {
           <Logo />
           <nav className="hidden items-center gap-8 text-base text-ink-2 md:flex">
             <a href="#pos" className="transition-colors duration-150 hover:text-ink">Возможности</a>
+            <a href="#app" className="transition-colors duration-150 hover:text-ink">Приложение</a>
             <a href="#pricing" className="transition-colors duration-150 hover:text-ink">Тарифы</a>
             <a href="#faq" className="transition-colors duration-150 hover:text-ink">Вопросы</a>
             <Link href="/design" className="transition-colors duration-150 hover:text-ink">Дизайн-система</Link>
@@ -194,7 +202,7 @@ export default function Landing() {
         ))}
 
         {/* телефон */}
-        <section className="grid items-center gap-10 border-b border-line-strong py-16 sm:py-24 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-16">
+        <section id="app" className="grid scroll-mt-20 items-center gap-10 border-b border-line-strong py-16 sm:py-24 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-16">
           <div>
             <p className="code text-base text-ink-3">04</p>
             <h2 className="mt-3 max-w-[18ch] text-xl font-semibold tracking-tight text-ink sm:text-2xl">Касса в телефоне</h2>
@@ -213,6 +221,18 @@ export default function Landing() {
                 </div>
               ))}
             </dl>
+            <div className="mt-8 flex flex-col gap-5 rounded-lg border border-line-strong bg-surface p-5 sm:flex-row sm:items-center">
+              {/* QR — чтобы с компа навести телефон и сразу скачать */}
+              <div className="hidden shrink-0 rounded-md bg-white p-2 sm:block" aria-hidden dangerouslySetInnerHTML={{ __html: apkQr }} style={{ width: 120, height: 120 }} />
+              <div className="min-w-0">
+                <a href={APK_PATH} download className={cn(cta, "bg-accent text-on-accent hover:bg-accent-hover")}>
+                  <Download size={18} />
+                  Скачать для Android
+                </a>
+                <p className="mt-3 text-sm text-ink-3">Файл APK, 112 МБ. Android может спросить разрешение на установку из браузера — это нормально. При первом запуске укажите адрес сервера {SITE_HOST}, войдите той же почтой, что и на сайте.</p>
+                <p className="mt-1 hidden text-sm text-ink-3 sm:block">Или наведите камеру телефона на QR-код.</p>
+              </div>
+            </div>
           </div>
           <div className="mx-auto w-full max-w-[320px]">
             <Shot name="mobile" alt="Чек на экране телефона: позиции, итог и кнопка оплаты" width={780} height={1600} />
