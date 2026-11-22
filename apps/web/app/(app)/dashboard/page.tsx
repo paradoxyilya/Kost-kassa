@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Area, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { Download, PackagePlus, PlayCircle, Receipt, ScanLine } from "lucide-react";
-import { Button, EmptyState, formatMoney, formatMoneyShort, formatNumber, formatPercent, Segmented, Select, Stat, StatusDot, Table, Td, Th, Tr } from "@kassa/ui";
+import { CheckCircle2, ChevronRight, Circle, Download, PackagePlus, PlayCircle, Receipt, ScanLine } from "lucide-react";
+import { Button, cn, EmptyState, formatMoney, formatMoneyShort, formatNumber, formatPercent, Segmented, Select, Stat, StatusDot, Table, Td, Th, Tr } from "@kassa/ui";
 import { useQuery } from "@tanstack/react-query";
 import { PageHeader, Section } from "@/components/app-shell";
 import { api, ApiError } from "@/lib/api";
@@ -160,6 +160,8 @@ function RealDashboard() {
         }
       />
 
+      {!isLoading && <GettingStarted products={products.length} />}
+
       {!allowed ? (
         <EmptyState icon={<Receipt size={24} />} title={t("noAccess")}>
           {t("noAccessText")}
@@ -171,7 +173,10 @@ function RealDashboard() {
       ) : (
         <>
           <div className="grid grid-cols-2 gap-y-6 border-y border-line-strong py-6 lg:grid-cols-4" aria-busy={q.isLoading}>
-            <Stat label={t("revenue")} value={formatMoney(d?.kpis.revenue.value ?? 0)} {...pick(change(d?.kpis.revenue.value ?? 0, d?.kpis.revenue.previous ?? 0))} hint={d?.kpis.refunds?.value ? t("refundsHint", { x: formatMoneyShort(d.kpis.refunds.value) }) : d?.kpis.revenue.previous ? vs : hint} className="pr-4" />
+            <div className="min-w-0 pr-4">
+              <Stat label={t("revenue")} value={formatMoney(d?.kpis.revenue.value ?? 0)} {...pick(change(d?.kpis.revenue.value ?? 0, d?.kpis.revenue.previous ?? 0))} hint={d?.kpis.refunds?.value ? t("refundsHint", { x: formatMoneyShort(d.kpis.refunds.value) }) : d?.kpis.revenue.previous ? vs : hint} />
+              {period !== "today" && <Sparkline values={(d?.series ?? []).map((s) => s.current ?? 0)} />}
+            </div>
             <Stat label={t("avg")} value={hasSales ? formatMoney(d!.kpis.avg.value) : "—"} {...pick(change(d?.kpis.avg.value ?? 0, d?.kpis.avg.previous ?? 0))} hint={hasSales ? (d!.kpis.avg.previous ? vs : hint) : t("noReceipts")} className="border-l border-line pl-4 sm:pl-6" />
             <Stat
               label={t("margin")}
@@ -359,27 +364,129 @@ function RealDashboard() {
             </ul>
           )}
         </Section>
-        <Section title={t("next")} className="lg:col-span-2">
-          <ol className="flex flex-col">
-            {[
-              [t("next1.t"), t("next1.d"), "/stock"],
-              [t("next2.t"), t("next2.d"), "/settings"],
-              [t("next3.t"), t("next3.d"), "/settings?tab=staff"],
-            ].map(([title, d, href], i) => (
-              <li key={href} className="flex items-baseline gap-4 border-b border-line py-3 last:border-0">
-                <span className="tnum text-ink-3">{i + 1}</span>
-                <span className="min-w-0 flex-1">
-                  <Link href={href!} className="text-base font-medium text-ink hover:underline">
-                    {title}
-                  </Link>
-                  <span className="block text-sm text-ink-2">{d}</span>
-                </span>
-              </li>
-            ))}
-          </ol>
-        </Section>
+        {products.length > 0 && <Attention products={products} recent={d?.recent ?? []} />}
       </div>
     </div>
+  );
+}
+
+// мини-график под плиткой: просто линия по точкам, без осей
+function Sparkline({ values }: { values: number[] }) {
+  if (values.length < 2 || values.every((v) => v === 0)) return null;
+  const max = Math.max(...values);
+  const min = Math.min(...values);
+  const pts = values.map((v, i) => `${(i / (values.length - 1)) * 100},${28 - ((v - min) / (max - min || 1)) * 26}`).join(" ");
+  return (
+    <svg viewBox="0 0 100 30" preserveAspectRatio="none" className="mt-2 h-7 w-full max-w-40" aria-hidden>
+      <polyline points={`0,30 ${pts} 100,30`} fill="var(--accent-soft)" stroke="none" />
+      <polyline points={pts} fill="none" stroke="var(--accent-ink)" strokeWidth={1.5} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+// чек-лист для новой компании; когда всё сделано или скрыли — пропадает
+const HIDE_KEY = "kassa.start.hidden";
+function GettingStarted({ products }: { products: number }) {
+  const { t } = useDashMsg();
+  const { me, can } = useSession();
+  const [hidden, setHidden] = useState(() => {
+    try {
+      return typeof window !== "undefined" && localStorage.getItem(HIDE_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const org = useQuery({ queryKey: ["organization"], queryFn: () => api<{ bin: string | null }>("/organization"), enabled: !hidden });
+  const sales = useQuery({ queryKey: ["pos", "sales", "any"], queryFn: () => api<{ total: number }>("/pos/sales?period=all&page=1&limit=1"), enabled: !hidden, retry: false });
+  const staff = useQuery({ queryKey: ["staff"], queryFn: () => api<unknown[]>("/staff"), enabled: !hidden && can("staff.view"), retry: false });
+  if (hidden || !me?.membership?.isOwner || org.isLoading || sales.isLoading) return null;
+
+  const steps = [
+    { done: products > 0, title: t("next1.t"), text: t("next1.d"), href: "/stock" },
+    { done: !!org.data?.bin, title: t("next2.t"), text: t("next2.d"), href: "/settings" },
+    { done: (sales.data?.total ?? 0) > 0, title: t("next4.t"), text: t("next4.d"), href: "/pos" },
+    { done: (staff.data?.length ?? 0) > 1, title: t("next3.t"), text: t("next3.d"), href: "/settings?tab=staff" },
+  ];
+  const n = steps.filter((s) => s.done).length;
+  if (n === steps.length) return null;
+  const hide = () => {
+    setHidden(true);
+    try {
+      localStorage.setItem(HIDE_KEY, "1");
+    } catch {}
+  };
+
+  return (
+    <section className="rounded-lg border border-line bg-surface p-4 sm:p-5">
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="text-md font-semibold text-ink">{t("startTitle")}</h2>
+          <p className="text-sm text-ink-3">{t("startProgress", { n, m: steps.length })}</p>
+        </div>
+        <Button variant="ghost" size="sm" onClick={hide}>
+          {t("startHide")}
+        </Button>
+      </div>
+      <div className="mb-4 h-1.5 rounded-full bg-sunken">
+        <div className="h-1.5 rounded-full bg-accent transition-[width] duration-300" style={{ width: `${(n / steps.length) * 100}%` }} />
+      </div>
+      <ol className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+        {steps.map((s) => (
+          <li key={s.href}>
+            <Link href={s.href} className={cn("flex h-full items-start gap-3 rounded-md border p-3 transition-colors duration-150", s.done ? "border-line bg-sunken/60" : "border-line-strong hover:border-accent-ink hover:bg-accent-soft/40")}>
+              {s.done ? <CheckCircle2 size={20} className="mt-0.5 shrink-0 text-ok" /> : <Circle size={20} className="mt-0.5 shrink-0 text-ink-3" />}
+              <span className="min-w-0">
+                <span className={cn("block text-base font-medium", s.done ? "text-ink-3 line-through" : "text-ink")}>{s.title}</span>
+                <span className="block text-sm text-ink-3">{s.done ? t("done") : s.text}</span>
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+// что требует внимания: каждая строка ведёт туда, где это чинится
+function Attention({ products, recent }: { products: { name: string; stock: number; min: number }[]; recent: { fiscal: string | null }[] }) {
+  const { t } = useDashMsg();
+  const out = products.filter((p) => p.stock <= 0);
+  const low = products.filter((p) => p.stock > 0 && p.stock < p.min);
+  const ofd = recent.filter((r) => r.fiscal && r.fiscal !== "SENT").length;
+  const rows = [
+    out.length && { tone: "bad" as const, text: t("outOfStock", { n: out.length }), meta: out.slice(0, 3).map((p) => p.name).join(", "), href: "/stock", cta: t("toReceipt") },
+    low.length && { tone: "warn" as const, text: t("lowStock", { n: low.length }), meta: low.slice(0, 3).map((p) => p.name).join(", "), href: "/stock", cta: t("toReceipt") },
+    ofd && { tone: "warn" as const, text: t("ofdPending", { n: ofd }), meta: "", href: "/sales", cta: t("toSales") },
+  ].filter(Boolean) as { tone: "bad" | "warn"; text: string; meta: string; href: string; cta: string }[];
+
+  return (
+    <Section title={t("attention")} className="lg:col-span-2" aside={rows.length ? String(rows.length) : undefined}>
+      {rows.length === 0 ? (
+        <p className="flex items-center gap-2 text-base text-ink-2">
+          <CheckCircle2 size={18} className="text-ok" />
+          {t("allGood")}
+        </p>
+      ) : (
+        <ul className="flex flex-col">
+          {rows.map((r) => (
+            <li key={r.text} className="border-b border-line last:border-0">
+              <Link href={r.href} className="group flex items-center justify-between gap-3 py-3">
+                <span className="min-w-0">
+                  <StatusDot tone={r.tone}>
+                    <span className="text-base text-ink">{r.text}</span>
+                  </StatusDot>
+                  {r.meta && <span className="mt-0.5 block truncate pl-4 text-sm text-ink-3">{r.meta}</span>}
+                </span>
+                <span className="flex shrink-0 items-center gap-1 text-sm text-accent-ink group-hover:underline">
+                  <span className="hidden sm:inline">{r.cta}</span>
+                  <ChevronRight size={16} />
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Section>
   );
 }
 

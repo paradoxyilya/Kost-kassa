@@ -23,6 +23,31 @@ type PosCustomer = { id: string; fullName: string; phone: string | null; bonusBa
 type Parked = { id: number; lines: Line[]; discountPct: number; at: string; customer?: PosCustomer | null };
 type Done = { id?: string; receipt?: ReceiptData; number: string; total: number; change: number; method: Method; fiscalSign: string | null; offline?: boolean; bonusSpent?: number; bonusEarned?: number; customer?: { name: string; balance: number } };
 
+// у каждой категории свой цвет метки, считаем от названия чтобы не хранить
+function catColor(name: string) {
+  let h = 0;
+  for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) % 360;
+  return `hsl(${h} 55% 52%)`;
+}
+
+// пик сканера: короткий высокий — нашли, низкий — такого кода нет
+let audio: AudioContext | null = null;
+function beep(ok: boolean) {
+  try {
+    audio ??= new AudioContext();
+    const o = audio.createOscillator();
+    const g = audio.createGain();
+    o.frequency.value = ok ? 1800 : 320;
+    g.gain.setValueAtTime(0.08, audio.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + (ok ? 0.08 : 0.2));
+    o.connect(g).connect(audio.destination);
+    o.start();
+    o.stop(audio.currentTime + (ok ? 0.08 : 0.2));
+  } catch {
+    // нет звука — и ладно
+  }
+}
+
 // время "14:05" в формате языка
 function useTime() {
   const { dateLocale } = useI18n();
@@ -161,8 +186,14 @@ function PosScreen({ products: PRODUCTS, store: STORE, demo, register }: { produ
     );
   }, [query, category, PRODUCTS]);
 
+  const [flash, setFlash] = useState<string | null>(null);
+  const flashTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const add = useCallback(
     (p: Product) => {
+      // подсвечиваем плитку на миг, чтобы было видно что товар попал в чек
+      setFlash(p.id);
+      clearTimeout(flashTimer.current);
+      flashTimer.current = setTimeout(() => setFlash(null), 350);
       setLines((ls) => {
         const cur = ls.find((l) => l.id === p.id);
         const nextQty = (cur?.qty ?? 0) + 1;
@@ -329,9 +360,11 @@ function PosScreen({ products: PRODUCTS, store: STORE, demo, register }: { produ
     const exact = PRODUCTS.find((p) => p.barcode === q || p.sku.toLowerCase() === q.toLowerCase());
     const target = exact ?? (visible.length === 1 ? visible[0] : undefined);
     if (target) {
+      if (exact) beep(true);
       add(target);
       setQuery("");
     } else if (q) {
+      beep(false);
       toast({ tone: "bad", title: t("pos.notFound"), description: t("pos.barcodeUnknown", { q }) });
     }
   };
@@ -456,6 +489,7 @@ function PosScreen({ products: PRODUCTS, store: STORE, demo, register }: { produ
                     category === c ? "border-ink bg-ink text-bg" : "border-line-strong bg-surface text-ink-2 hover:bg-sunken hover:text-ink",
                   )}
                 >
+                  {c !== "all" && <span className="mr-2 inline-block size-2 rounded-full align-middle" style={{ background: catColor(c) }} />}
                   {c === "all" ? t("pos.all") : c}
                 </button>
               ))}
@@ -478,10 +512,12 @@ function PosScreen({ products: PRODUCTS, store: STORE, demo, register }: { produ
                       type="button"
                       onClick={() => add(p)}
                       className={cn(
-                        "relative flex min-h-24 flex-col justify-between gap-3 rounded-md border bg-surface p-3 text-left transition-colors duration-150 active:bg-sunken",
+                        "relative flex min-h-24 flex-col justify-between gap-3 overflow-hidden rounded-md border bg-surface p-3 pl-4 text-left transition-[color,background-color,border-color,transform,box-shadow] duration-150 active:bg-sunken",
                         inCart ? "border-accent-ink" : "border-line hover:border-line-strong",
+                        flash === p.id && "scale-[0.97] bg-accent-soft ring-2 ring-accent",
                       )}
                     >
+                      <span aria-hidden className="absolute inset-y-0 left-0 w-1" style={{ background: catColor(p.category) }} />
                       <span className="line-clamp-2 pr-6 text-base leading-5 text-ink">{p.name}</span>
                       <span className="flex items-end justify-between gap-2">
                         <span className="num text-md font-medium text-ink">{formatMoney(p.price)}</span>
