@@ -1,32 +1,28 @@
-﻿# заливает текущую версию (последний коммит) на сервер, собирает и перезапускает.
-# запуск: "Обновить сервер.cmd". нужен ключ %USERPROFILE%\.ssh\kassa_vps
+# Windows entry point. Use the verified SSH host key and the owner's private key.
 $ErrorActionPreference = 'Stop'
 $server = 'root@83.141.96.101'
-$key = "$env:USERPROFILE\.ssh\kassa_vps"
+$key = Join-Path $env:USERPROFILE '.ssh\kassa_vps'
 $root = Split-Path $PSScriptRoot -Parent
 $env:PATH = "C:\kassa-git\git\cmd;$env:PATH"
+$sshOptions = @('-i', $key, '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes')
+$token = [guid]::NewGuid().ToString('N')
+$archive = Join-Path ([IO.Path]::GetTempPath()) "kassa-upload-$token.tar.gz"
+$remoteArchive = "/root/kassa-upload-$token.tar.gz"
 
-Write-Host 'Упаковываю код (последний коммит)...'
-$tar = Join-Path $env:TEMP 'kassa-src.tar.gz'
-git -C $root archive --format=tar.gz -o $tar HEAD
-scp -i $key -q $tar "${server}:/root/kassa-src.tar.gz"
+try {
+  $revision = git -C $root rev-parse HEAD
+  if ($LASTEXITCODE -ne 0 -or $revision -notmatch '^[0-9a-f]{40}$') {
+    throw 'Cannot resolve the Git commit.'
+  }
+  git -C $root archive --format=tar.gz -o $archive $revision
+  if ($LASTEXITCODE -ne 0) { throw 'Git archive failed.' }
 
-Write-Host 'Собираю на сервере, минут 5...'
-$remote = @'
-set -e
-cd /opt/kassa
-rm -rf app.new && mkdir app.new && tar xzf /root/kassa-src.tar.gz -C app.new
-cp app/apps/api/.env app.new/apps/api/.env
-cp app/apps/web/.env.production.local app.new/apps/web/.env.production.local
-chown -R kassa:kassa app.new
-sudo -u kassa -H bash -lc 'cd /opt/kassa/app.new && export CI=true NEXT_TELEMETRY_DISABLED=1 && pnpm install --frozen-lockfile --filter "@kassa/api..." --filter "@kassa/web..." && pnpm --filter @kassa/api exec prisma generate && NODE_OPTIONS=--max-old-space-size=1536 pnpm -r --filter "@kassa/api..." --filter "@kassa/web..." run build'
-sudo -u kassa -H bash -lc 'cd /opt/kassa/app.new/apps/api && set -a && . ./.env && set +a && npx prisma migrate deploy'
-rm -rf app.old && mv app app.old && mv app.new app
-systemctl restart kassa-api kassa-web
-sleep 8
-systemctl is-active kassa-api kassa-web
-'@
-$remote -replace "`r", '' | ssh -i $key $server 'tr -d ''\r'' | bash -s'
-if ($LASTEXITCODE -ne 0) { Write-Host 'Что-то пошло не так, старая версия осталась работать.' -ForegroundColor Red }
-else { Write-Host 'Готово: https://kassa-kz.site' -ForegroundColor Green }
-Read-Host 'Enter чтобы закрыть'
+  scp.exe @sshOptions $archive "${server}:$remoteArchive"
+  if ($LASTEXITCODE -ne 0) { throw 'The archive was not uploaded.' }
+
+  $remoteCommand = "bash -o pipefail -c 'tar -xOzf $remoteArchive deploy/kassa-release.sh | bash -s -- $remoteArchive $revision'"
+  ssh.exe @sshOptions $server $remoteCommand
+  if ($LASTEXITCODE -ne 0) { throw 'Release failed. Review the server output.' }
+} finally {
+  if (Test-Path -LiteralPath $archive) { Remove-Item -LiteralPath $archive }
+}
