@@ -620,6 +620,30 @@ describe("Авторизация, организации, роли и права
       expect((await as(owner.token).post(`/esf/documents/${inv.id}/xml`).expect(400)).body.code).toBe("not_esf");
       expect((await as(owner.token).get("/esf/settings").expect(200)).body).toMatchObject({ mode: "test", session: null });
     });
+    it("СНТ: без кода ТН ВЭД не создаётся, без БИН получателя xml не собирается, xml SntV1 для подписи", async () => {
+      const owner = await registerOwner("snt@hujat.kz", "СНТ тест");
+      await as(owner.token).patch("/organization", { bin: "870101300128", address: "г. Костанай, пр. Абая, 26" }).expect(200);
+      const company = (await as(owner.token).post("/customers", { fullName: "ТОО Получатель & Ко", type: "COMPANY", bin: "120140001233" }).expect(201)).body;
+      const person = (await as(owner.token).post("/customers", { fullName: "Без БИН" }).expect(201)).body;
+      const noCode = await as(owner.token).post("/documents", { type: "SNT", date: "2026-11-22", customerId: company.id, items: [{ name: "Айран", unitName: "шт", quantity: 1, price: 52000 }] }).expect(400);
+      expect(noCode.body.fields["items.0.tnvedCode"]).toContain("ТН ВЭД");
+      const items = [{ name: "Айран <1 л>", unitName: "шт", quantity: 10, price: 52000, tnvedCode: "0403909100" }, { name: "Хлеб", unitName: "кг", quantity: 2.5, price: 40000, tnvedCode: "1905" }];
+      const bad = (await as(owner.token).post("/documents", { type: "SNT", date: "2026-11-22", customerId: person.id, items }).expect(201)).body;
+      expect((await as(owner.token).post(`/esf/documents/${bad.id}/xml`).expect(400)).body.code).toBe("snt_customer_bin");
+      const doc = (await as(owner.token).post("/documents", { type: "SNT", date: "2026-11-22", customerId: company.id, items }).expect(201)).body;
+      const r = (await as(owner.token).post(`/esf/documents/${doc.id}/xml`).expect(201)).body;
+      expect(r.xml).toContain('<v1:snt xmlns:v1="v1.snt">');
+      expect(r.xml).toContain("<shippingDate>22.11.2026</shippingDate>");
+      expect(r.xml).toContain("<tin>870101300128</tin>");
+      expect(r.xml).toContain("<tin>120140001233</tin>");
+      expect(r.xml).toContain("<tnvedCode>0403909100</tnvedCode>");
+      expect(r.xml).toContain("<measureUnitCode>166</measureUnitCode>");
+      expect(r.xml).toContain("Айран &lt;1 л&gt;");
+      expect(r.xml).toContain("<totalSumWithTax>6200.00</totalSumWithTax>");
+      expect(Buffer.from(r.base64, "base64").toString("utf8")).toBe(r.xml);
+      const send = await as(owner.token).post(`/esf/documents/${doc.id}/send`, { signature: "x".repeat(40), certificate: "y".repeat(200) }).expect(401);
+      expect(send.body.code).toBe("esf_session");
+    });
   });
 
   describe("клиенты и бонусы", () => {
@@ -995,6 +1019,9 @@ describe("Авторизация, организации, роли и права
       expect(dash.staff[0]).toMatchObject({ name: "Мадина Ахметова", receipts: 2 });
       expect(dash.recent).toHaveLength(2);
       expect(dash.series).toHaveLength(24);
+      // карта считает чеки за 28 дней, независимо от периода: здесь те же 2 чека
+      expect(dash.heatmap.days).toBe(28);
+      expect(dash.heatmap.cells.reduce((sum: number, c: any) => sum + c.receipts, 0)).toBe(2);
       expect((await as(token).get("/reports/dashboard?period=month").expect(200)).body.series).toHaveLength(30);
     });
 

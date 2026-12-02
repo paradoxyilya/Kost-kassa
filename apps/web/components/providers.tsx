@@ -2,8 +2,9 @@
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
-import { ToastProvider } from "@kassa/ui";
+import { ConfirmProvider, ToastProvider } from "@kassa/ui";
 import { ApiError } from "@/lib/api";
+import { OfflineBanner } from "./status-screen";
 import { DemoProvider } from "@/lib/demo";
 import { I18nProvider } from "@/lib/i18n";
 import { SessionProvider } from "@/lib/session";
@@ -20,11 +21,14 @@ export function Providers({ children }: { children: React.ReactNode }) {
   return (
     <QueryClientProvider client={client}>
       <ToastProvider>
-        <SessionProvider>
-          <I18nProvider>
-            <DemoProvider>{children}</DemoProvider>
-          </I18nProvider>
-        </SessionProvider>
+        <ConfirmProvider>
+          <SessionProvider>
+            <I18nProvider>
+              <DemoProvider>{children}</DemoProvider>
+              <OfflineBanner />
+            </I18nProvider>
+          </SessionProvider>
+        </ConfirmProvider>
       </ToastProvider>
     </QueryClientProvider>
   );

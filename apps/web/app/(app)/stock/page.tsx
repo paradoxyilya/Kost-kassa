@@ -1,7 +1,8 @@
 "use client";
 import { StockTransfers } from "@/components/stock-transfers";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { UrlParams } from "@/lib/url-params";
 import { ArrowDownToLine, PackagePlus, PackageSearch, PlayCircle, Plus, Upload } from "lucide-react";
 import { Badge, Button, cn, EmptyState, formatMoney, formatNumber, formatPercent, Modal, SearchInput, Select, Skeleton, Table, Tabs, Td, Th, Tr, useToast } from "@kassa/ui";
 import { AddProductModal } from "@/components/add-product";
@@ -96,6 +97,21 @@ export default function StockPage() {
   const [open, setOpen] = useState<Product | null>(null);
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<Product | null>(null);
+  // из поиска по кабинету приходит ?q=название&open=id - фильтруем и открываем карточку, когда товары загрузятся
+  const [openId, setOpenId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!openId) return;
+    const p = PRODUCTS.find((x) => x.id === openId);
+    if (p) {
+      setTab("balances");
+      setOpen(p);
+      setOpenId(null);
+      // убираем open= из адреса, чтобы после обновления страницы карточка не открывалась снова
+      const url = new URL(window.location.href);
+      url.searchParams.delete("open");
+      window.history.replaceState(window.history.state, "", url.pathname + url.search);
+    }
+  }, [openId, PRODUCTS]);
 
 
   const lowCount = PRODUCTS.filter((p) => p.stock < p.min).length;
@@ -121,6 +137,14 @@ export default function StockPage() {
 
   return (
     <div className="flex flex-col gap-6">
+      <UrlParams
+        onChange={(p) => {
+          const q = p.get("q");
+          if (q !== null) setQuery(q);
+          const o = p.get("open");
+          if (o) setOpenId(o);
+        }}
+      />
       <PageHeader
         title={t("title")}
         sub={demo ? t("subDemo", { n: PRODUCTS.length }) : t("sub", { n: PRODUCTS.length })}

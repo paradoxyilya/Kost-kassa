@@ -19,8 +19,6 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-// ---------- enum'ы ----------
-
 enum Locale {
   ru
   kk
@@ -314,8 +312,6 @@ enum WebhookDeliveryStatus {
   FAILED
 }
 
-// ---------- компании, пользователи, доступ ----------
-
 model Organization {
   id              String             @id @default(uuid(7)) @db.Uuid
   name            String
@@ -428,8 +424,6 @@ model User {
   adminLogs              AdminAuditLog[]
   assistantConversations AssistantConversation[]
 }
-
-// ---------- админка платформы ----------
 
 // что делали админы платформы. только дописываем, ничего не удаляем
 model AdminAuditLog {
@@ -608,8 +602,6 @@ model AuditLog {
   @@index([organizationId, actorId, createdAt])
 }
 
-// ---------- тарифы ----------
-
 /// тарифы, общие на всех. null в лимите = без лимита
 model Plan {
   id           String  @id @default(uuid(7)) @db.Uuid
@@ -641,8 +633,6 @@ model Subscription {
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   plan         Plan         @relation(fields: [planId], references: [id])
 }
-
-// ---------- филиалы, склады, кассы ----------
 
 model Branch {
   id             String    @id @default(uuid(7)) @db.Uuid
@@ -720,8 +710,6 @@ model CashRegister {
   @@index([organizationId, branchId])
 }
 
-// ---------- деньги ----------
-
 model MoneyAccount {
   id             String           @id @default(uuid(7)) @db.Uuid
   organizationId String           @db.Uuid
@@ -796,8 +784,6 @@ model MoneyTransaction {
   @@index([organizationId, sourceType, sourceId])
   @@index([organizationId, supplierId])
 }
-
-// ---------- товары ----------
 
 model Unit {
   id             String    @id @default(uuid(7)) @db.Uuid
@@ -938,8 +924,6 @@ model ProductImage {
   @@index([productId])
 }
 
-// ---------- склад ----------
-
 /// текущий остаток. это кэш поверх StockMovement, обновляю в той же транзакции
 model StockBalance {
   organizationId String   @db.Uuid
@@ -1056,8 +1040,6 @@ model StockDocumentItem {
   @@index([organizationId])
 }
 
-// ---------- закупки, поставщики ----------
-
 model Supplier {
   id             String    @id @default(uuid(7)) @db.Uuid
   organizationId String    @db.Uuid
@@ -1170,8 +1152,6 @@ model PurchaseOrderItem {
 
   @@index([orderId])
 }
-
-// ---------- касса: смены и чеки ----------
 
 model Shift {
   id             String      @id @default(uuid(7)) @db.Uuid
@@ -1382,8 +1362,6 @@ model ReceiptDelivery {
   @@index([saleId])
 }
 
-// ---------- клиенты ----------
-
 model Customer {
   id               String       @id @default(uuid(7)) @db.Uuid
   organizationId   String       @db.Uuid
@@ -1529,8 +1507,6 @@ model CallRecord {
   @@index([customerId])
 }
 
-// ---------- заказы и сервис ----------
-
 model ServiceOrder {
   id             String             @id @default(uuid(7)) @db.Uuid
   organizationId String             @db.Uuid
@@ -1614,8 +1590,6 @@ model ServiceOrderEvent {
   @@index([orderId, createdAt])
 }
 
-// ---------- зарплата ----------
-
 model PayrollRun {
   id             String        @id @default(uuid(7)) @db.Uuid
   organizationId String        @db.Uuid
@@ -1656,8 +1630,6 @@ model PayrollItem {
   @@unique([runId, membershipId])
   @@index([organizationId])
 }
-
-// ---------- ЭДО ----------
 
 /// счёт, накладная, акт, ЭСФ, СНТ. в payload структура под ИС ЭСФ
 model Document {
@@ -1740,8 +1712,6 @@ model PrintTemplate {
 
   @@index([organizationId, kind])
 }
-
-// ---------- интеграции, api, служебное ----------
 
 /// внешний сервис через адаптер, секреты в config зашифрованы
 model Integration {
@@ -1856,8 +1826,6 @@ model IdempotencyKey {
   @@unique([organizationId, key])
   @@index([createdAt])
 }
-
-// ---------- ИИ-помощник ----------
 
 enum AssistantRole {
   USER

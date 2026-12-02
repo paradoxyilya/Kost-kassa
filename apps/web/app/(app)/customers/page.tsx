@@ -25,13 +25,13 @@ import {
   Td,
   Th,
   Tr,
-  useToast,
-} from "@kassa/ui";
+  useToast, DetailSkeleton } from "@kassa/ui";
 import { CallsList, CampaignsPanel } from "@/components/customer-extras";
 import { useIntMsg } from "@/lib/messages/integrations";
 import { PageHeader } from "@/components/app-shell";
 import { api, ApiError } from "@/lib/api";
 import { Pagination } from "@/lib/admin";
+import { UrlParams } from "@/lib/url-params";
 import { useDemo } from "@/lib/demo";
 import { useSession } from "@/lib/session";
 import { useCustMsg } from "@/lib/messages/customers";
@@ -152,6 +152,16 @@ export default function CustomersPage() {
 
   return (
     <div className="flex min-w-0 flex-col gap-6">
+      <UrlParams
+        onChange={(p) => {
+          const o = p.get("open");
+          if (o) {
+            setView("list");
+            setOpenId(o);
+            window.history.replaceState(window.history.state, "", "/customers");
+          }
+        }}
+      />
       <PageHeader
         title={t("title")}
         sub={
@@ -432,9 +442,7 @@ function CustomerModal({
       }
     >
       {!c ? (
-        <p className="py-8 text-center text-ink-3">
-          {q.error ? errText(q.error) : t("loading")}
-        </p>
+        q.error ? <p className="py-8 text-center text-bad">{errText(q.error)}</p> : <DetailSkeleton />
       ) : (
         <div className="flex flex-col gap-6">
           <div className="grid grid-cols-3 border-y border-line py-4">

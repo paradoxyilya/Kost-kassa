@@ -87,8 +87,6 @@ export const money = (amount: number) =>
 export const qty = (n: number) =>
   n.toLocaleString("ru-RU", { maximumFractionDigits: 3 }).replace(/ /g, " ");
 
-// ---------- текст ----------
-
 type TxtProps = TextProps & { muted?: boolean; faint?: boolean; size?: number; weight?: TextStyle["fontWeight"]; color?: string; center?: boolean };
 export function Txt({ muted, faint, size = 16, weight, color, center, style, ...props }: TxtProps) {
   const c = useColors();
@@ -124,8 +122,6 @@ export function SectionLabel({ children }: { children: React.ReactNode }) {
     </Txt>
   );
 }
-
-// ---------- экран ----------
 
 // экран с заголовком. scroll=false если внутри свой список, footer - панель прибитая снизу
 // (главная кнопка), контент под неё не залезает
@@ -197,8 +193,6 @@ export function Card({ children, style, onPress, tone }: { children: React.React
     );
   return <View style={body()}>{children}</View>;
 }
-
-// ---------- кнопки ----------
 
 type BtnKind = "primary" | "secondary" | "ghost" | "danger";
 export function Btn({
@@ -464,8 +458,6 @@ export function Segments<T extends string>({ value, items, onChange, inCard = fa
   );
 }
 
-// ---------- поля ----------
-
 // поле ввода. на белой карточке (inCard) серое, на фоне экрана белое
 export function Field({ label, icon, right, inCard = true, ...props }: TextInputProps & { label?: string; icon?: IconName; right?: React.ReactNode; inCard?: boolean }) {
   const c = useColors();
@@ -574,8 +566,6 @@ export function Amount({ value, caption, color, size = 44 }: { value: string; ca
     </View>
   );
 }
-
-// ---------- листы и состояния ----------
 
 // нижний лист поверх экрана: заголовок, контент, кнопки внизу
 export function Sheet({ open, onClose, title, children, footer, full = false }: { open: boolean; onClose: () => void; title?: string; children: React.ReactNode; footer?: React.ReactNode; full?: boolean }) {

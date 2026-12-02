@@ -7,5 +7,6 @@ export * from "./badge";
 export * from "./table";
 export * from "./modal";
 export * from "./toast";
+export * from "./confirm";
 export * from "./misc";
 export * from "./int-input";

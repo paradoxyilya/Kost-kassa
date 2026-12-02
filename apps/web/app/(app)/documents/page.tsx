@@ -18,7 +18,7 @@ const TYPES = ["INVOICE", "WAYBILL", "ACT", "ESF", "SNT"] as const;
 type DocType = (typeof TYPES)[number];
 type Row = { id: string; type: DocType; status: string; number: string; date: string; total: number; customer: { fullName: string } | null };
 type Doc = Row & { vatTotal: number; payload: { organization: { name: string; legalName: string | null; bin: string | null; address: string | null }; customer: { fullName: string; bin: string | null; address: string | null } }; items: { name: string; quantity: number; unitName: string; price: number; total: number }[] };
-type Line = { name: string; unitName: string; quantity: string; price: string };
+type Line = { name: string; unitName: string; quantity: string; price: string; tnvedCode: string };
 
 const STATUS_TONE: Record<string, "ok" | "bad" | "info" | "neutral"> = { ACCEPTED: "ok", REJECTED: "bad", CANCELLED: "bad", SENT: "info" };
 const num = (v: string) => Number(v.replace(/\s/g, "").replace(",", ".")) || 0;
@@ -107,14 +107,14 @@ export default function DocumentsPage() {
       <IconButton label={t("doc.json")} size="sm" disabled={busyId === d.id} onClick={() => void download(d.id)}>
         <FileJson size={16} />
       </IconButton>
-      {d.type === "ESF" && (
+      {(d.type === "ESF" || d.type === "SNT") && (
         <Button size="sm" variant="primary" icon={<FileCheck2 size={14} />} onClick={() => setEsfId(d.id)}>
-          {em.t("esf")}
+          {d.type === "SNT" ? em.t("snt") : em.t("esf")}
         </Button>
       )}
     </div>
   );
-  const status = (d: Row) => (d.type === "ESF" ? <Badge tone={STATUS_TONE[d.status] ?? "neutral"}>{em.t(`st.${d.status}` as never)}</Badge> : null);
+  const status = (d: Row) => (d.type === "ESF" || d.type === "SNT" ? <Badge tone={STATUS_TONE[d.status] ?? "neutral"}>{em.t(`st.${d.status}` as never)}</Badge> : null);
 
   return (
     <div className="flex min-w-0 flex-col gap-6">
@@ -222,7 +222,7 @@ function DocumentForm({ onClose, label }: { onClose: () => void; label: (v: stri
   const [type, setType] = useState<DocType>("INVOICE");
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [customerId, setCustomer] = useState("");
-  const [rows, setRows] = useState<Line[]>([{ name: "", unitName: t("doc.defaultUnit"), quantity: "1", price: "" }]);
+  const [rows, setRows] = useState<Line[]>([{ name: "", unitName: t("doc.defaultUnit"), quantity: "1", price: "", tnvedCode: "" }]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const customers = useQuery({ queryKey: ["documents", "customers"], queryFn: () => api<{ items: { id: string; fullName: string }[] }>("/customers?limit=100"), enabled: can("crm.customer.view") });
@@ -231,7 +231,7 @@ function DocumentForm({ onClose, label }: { onClose: () => void; label: (v: stri
 
   const save = async () => {
     setError("");
-    const p = documentSchema.safeParse({ type, date, customerId, items: rows.map((r) => ({ ...r, quantity: num(r.quantity), price: parseTenge(r.price) })) });
+    const p = documentSchema.safeParse({ type, date, customerId, items: rows.map(({ tnvedCode, ...r }) => ({ ...r, quantity: num(r.quantity), price: parseTenge(r.price), ...(tnvedCode.trim() ? { tnvedCode: tnvedCode.trim() } : {}) })) });
     if (!p.success) return setError(p.error.issues[0]!.message);
     setBusy(true);
     try {
@@ -293,6 +293,7 @@ function DocumentForm({ onClose, label }: { onClose: () => void; label: (v: stri
 
         <div className="flex flex-col gap-3">
           <p className="text-sm font-medium text-ink">{t("doc.lines")}</p>
+          {type === "SNT" && <p className="text-sm text-ink-2">{t("doc.tnvedHint")}</p>}
           {rows.map((r, i) => (
             <div key={i} className="grid grid-cols-[1fr_auto] gap-2 rounded-md border border-line p-3">
               <div className="grid min-w-0 grid-cols-2 gap-2">
@@ -301,6 +302,11 @@ function DocumentForm({ onClose, label }: { onClose: () => void; label: (v: stri
                 </div>
                 <Input aria-label={t("quantity")} placeholder={t("quantity")} numeric inputMode="decimal" value={r.quantity} onChange={(e) => set(i, "quantity", e.target.value.replace(/[^\d.,]/g, ""))} />
                 <Input aria-label={t("doc.unit")} placeholder={t("doc.unit")} value={r.unitName} onChange={(e) => set(i, "unitName", e.target.value)} />
+                {type === "SNT" && (
+                  <div className="col-span-2">
+                    <Input aria-label={t("doc.tnved")} placeholder={t("doc.tnved")} numeric inputMode="numeric" maxLength={10} value={r.tnvedCode} onChange={(e) => set(i, "tnvedCode", e.target.value.replace(/\D/g, ""))} />
+                  </div>
+                )}
                 <div className="col-span-2">
                   <Input aria-label={t("doc.price")} placeholder={t("doc.price")} numeric inputMode="decimal" value={r.price} onChange={(e) => set(i, "price", e.target.value.replace(/[^\d.,\s]/g, ""))} />
                 </div>
@@ -311,7 +317,7 @@ function DocumentForm({ onClose, label }: { onClose: () => void; label: (v: stri
             </div>
           ))}
           <div>
-            <Button variant="ghost" icon={<Plus size={16} />} onClick={() => setRows((rs) => [...rs, { name: "", unitName: t("doc.defaultUnit"), quantity: "1", price: "" }])}>
+            <Button variant="ghost" icon={<Plus size={16} />} onClick={() => setRows((rs) => [...rs, { name: "", unitName: t("doc.defaultUnit"), quantity: "1", price: "", tnvedCode: "" }])}>
               {t("doc.addRow")}
             </Button>
           </div>

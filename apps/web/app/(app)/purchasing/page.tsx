@@ -4,7 +4,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Building2, ClipboardList, PackageCheck, Plus, ScanBarcode, Send, Trash2, Truck, Wallet } from "lucide-react";
 import { supplierSchema } from "@kassa/shared";
-import { Badge, Button, cn, EmptyState, Field, formatMoney, formatNumber, Input, Modal, SearchInput, Segmented, Select, Table, Tabs, Td, Th, Tr, useToast } from "@kassa/ui";
+import { Badge, Button, cn, EmptyState, Field, formatMoney, formatNumber, Input, Modal, SearchInput, Segmented, Select, Table, Tabs, Td, Th, Tr, useToast, DetailSkeleton } from "@kassa/ui";
 import { PageHeader } from "@/components/app-shell";
 import { api, ApiError } from "@/lib/api";
 import { Pagination } from "@/lib/admin";
@@ -124,8 +124,6 @@ export default function PurchasingPage() {
     </div>
   );
 }
-
-// ---------- заказы ----------
 
 function OrdersTab({ onOpen, onLow, lowCount }: { onOpen: (id: string) => void; onLow?: () => void; lowCount: number }) {
   const [status, setStatus] = useState<"OPEN" | "" | "RECEIVED" | "CANCELLED">("OPEN");
@@ -288,7 +286,7 @@ function OrderModal({ id, onClose, onEdit, onSupplier }: { id: string; onClose: 
       }
     >
       {q.isLoading ? (
-        <p className="py-8 text-center text-ink-3">{t("loading")}</p>
+        <DetailSkeleton />
       ) : !o ? (
         <p className="text-bad">{errText(q.error)}</p>
       ) : (
@@ -645,8 +643,6 @@ function OrderEditor({ order, prefill, products, onClose, onSaved, onNewSupplier
   );
 }
 
-// ---------- поставщики ----------
-
 function SuppliersTab({ onOpen, onCreate }: { onOpen: (id: string) => void; onCreate?: () => void }) {
   const [query, setQuery] = useState("");
   const [q, setQ] = useState("");
@@ -772,7 +768,7 @@ function SupplierModal({ id, onClose, onEdit, onOrder }: { id: string; onClose: 
       }
     >
       {!s ? (
-        <p className="py-8 text-center text-ink-3">{q.error ? errText(q.error) : t("loading")}</p>
+        q.error ? <p className="py-8 text-center text-bad">{errText(q.error)}</p> : <DetailSkeleton rows={3} />
       ) : (
         <div className="flex flex-col gap-6">
           <div className="border-y border-line py-4">

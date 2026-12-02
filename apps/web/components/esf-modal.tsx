@@ -2,7 +2,7 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { FileCheck2, KeyRound, LogOut, RefreshCw } from "lucide-react";
+import { Download, FileCheck2, KeyRound, LogOut, RefreshCw } from "lucide-react";
 import { Badge, Button, Field, Input, Modal, Select, formatMoney, useToast } from "@kassa/ui";
 import { api, ApiError } from "@/lib/api";
 import { useEsfMsg } from "@/lib/messages/esf";
@@ -10,11 +10,11 @@ import { NcaError, keyCertificate, signPlain, signXml } from "@/lib/ncalayer";
 import { useSession } from "@/lib/session";
 
 type Settings = { mode: "test" | "prod"; tin: string | null; session: { mode: string; until: string } | null };
-type Doc = { id: string; number: string; total: number; status: string; externalId: string | null; externalStatus: string | null; error: string | null; payload: { esfRegistrationNumber?: string | null } | null };
+type Doc = { id: string; type: string; number: string; total: number; status: string; externalId: string | null; externalStatus: string | null; error: string | null; payload: { esfRegistrationNumber?: string | null } | null };
 
 const TONE: Record<string, "ok" | "bad" | "info" | "neutral"> = { ACCEPTED: "ok", REJECTED: "bad", CANCELLED: "bad", SENT: "info" };
 
-// отправка одного ЭСФ: вход по ЭЦП -> подпись тела -> отправка -> статус
+// отправка одного ЭСФ или СНТ: вход по ЭЦП -> подпись тела -> отправка -> статус
 export function EsfModal({ id, onClose }: { id: string; onClose: () => void }) {
   const { t, dateLocale } = useEsfMsg();
   const { can } = useSession();
@@ -27,6 +27,7 @@ export function EsfModal({ id, onClose }: { id: string; onClose: () => void }) {
   const [errors, setErrors] = useState<string[]>([]);
   const s = settings.data;
   const d = doc.data;
+  const snt = d?.type === "SNT";
   const loggedIn = !!s?.session && new Date(s.session.until).getTime() > Date.now();
   // у ИП ИИН подписанта = ИИН компании, подставляем сразу
   useEffect(() => {
@@ -71,10 +72,10 @@ export function EsfModal({ id, onClose }: { id: string; onClose: () => void }) {
     const certificate = await keyCertificate();
     const signature = await signPlain(base64);
     const r = await api<{ ok: boolean; errors: string[] }>(`/esf/documents/${id}/send`, { body: { signature, certificate, signatureType: "COMPANY" } });
-    if (r.ok) toast({ tone: "ok", title: t("sent") });
+    if (r.ok) toast({ tone: "ok", title: snt ? t("sentSnt") : t("sent") });
     else {
       setErrors(r.errors);
-      toast({ tone: "bad", title: t("declined") });
+      toast({ tone: "bad", title: snt ? t("declinedSnt") : t("declined") });
     }
     await refreshAll();
   });
@@ -83,11 +84,25 @@ export function EsfModal({ id, onClose }: { id: string; onClose: () => void }) {
     await refreshAll();
   });
 
+  // образцы СНТ, созданных вручную на портале: по ним сверяем наш формат
+  const sample = () => run("sample", async () => {
+    const list = await api<{ id: string | null; status: string | null; registrationNumber: string | null; body: string | null }[]>("/esf/samples?kind=snt");
+    if (!list.length) return void toast({ tone: "info", title: t("sampleNone") });
+    const text = list.map((x) => `<!-- id ${x.id ?? ""} · ${x.status ?? ""} · ${x.registrationNumber ?? ""} -->\n${x.body ?? ""}`).join("\n\n");
+    const url = URL.createObjectURL(new Blob([text], { type: "application/xml" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "snt-samples.xml";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast({ tone: "ok", title: t("sampleSaved") });
+  });
+
   const canSend = d && (d.status === "DRAFT" || d.status === "REJECTED");
   const shownErrors = errors.length ? errors : d?.status === "REJECTED" && d.error ? d.error.split("\n") : [];
 
   return (
-    <Modal open onClose={onClose} side title={d ? t("title", { n: d.number }) : t("esf")} description={d ? formatMoney(d.total) : undefined} footer={<Button onClick={onClose}>{t("close")}</Button>}>
+    <Modal open onClose={onClose} side title={d ? (snt ? t("titleSnt", { n: d.number }) : t("title", { n: d.number })) : t("esf")} description={d ? formatMoney(d.total) : undefined} footer={<Button onClick={onClose}>{t("close")}</Button>}>
       <div className="flex flex-col gap-6">
         {d && (
           <div className="flex flex-wrap items-center gap-2">
@@ -130,13 +145,23 @@ export function EsfModal({ id, onClose }: { id: string; onClose: () => void }) {
             </div>
             {canSend && (
               <>
-                <p className="text-sm text-ink-2">{t("sendText")}</p>
+                <p className="text-sm text-ink-2">{snt ? t("sendTextSnt") : t("sendText")}</p>
                 <div>
                   <Button variant="primary" icon={<FileCheck2 size={16} />} disabled={!!busy} onClick={() => void send()}>
                     {busy === "send" ? t("signing") : t("send")}
                   </Button>
                 </div>
               </>
+            )}
+            {snt && (
+              <div className="flex flex-col gap-1 border-t border-line pt-3">
+                <div>
+                  <Button variant="ghost" icon={<Download size={16} />} disabled={!!busy} onClick={() => void sample()}>
+                    {t("sample")}
+                  </Button>
+                </div>
+                <p className="text-xs text-ink-3">{t("sampleHint")}</p>
+              </div>
             )}
             {d?.externalId && (
               <div>
@@ -158,7 +183,7 @@ export function EsfModal({ id, onClose }: { id: string; onClose: () => void }) {
                 </li>
               ))}
             </ul>
-            <p className="text-xs text-ink-3">{t("format")}</p>
+            <p className="text-xs text-ink-3">{snt ? t("sntFormat") : t("format")}</p>
           </section>
         )}
       </div>

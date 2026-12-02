@@ -11,7 +11,7 @@ import { Suspense, useEffect, useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { Lock, Plus, ShieldCheck, Trash2, UserPlus } from "lucide-react";
 import { inviteStaffSchema, PERMISSION_GROUPS, PLANS, type InviteStaffInput, type PermissionCode } from "@kassa/shared";
-import { Badge, Button, Checkbox, cn, EmptyState, Field, formatMoney, Input, Modal, Select, Skeleton, Switch, Table, Tabs, Td, Th, Tr, useToast } from "@kassa/ui";
+import { Badge, Button, Checkbox, cn, EmptyState, Field, formatMoney, Input, Modal, Select, Skeleton, Switch, Table, Tabs, Td, Th, Tr, useConfirm, useToast } from "@kassa/ui";
 import { PageHeader } from "@/components/app-shell";
 import { api, ApiError } from "@/lib/api";
 import { useSession } from "@/lib/session";
@@ -51,8 +51,6 @@ function LoadError({ error, retry }: { error: unknown; retry: () => void }) {
     </EmptyState>
   );
 }
-
-// ---------- компания ----------
 
 interface Organization {
   name: string;
@@ -207,8 +205,6 @@ function CompanyTab() {
     </form>
   );
 }
-
-// ---------- сотрудники ----------
 
 interface Role {
   id: string;
@@ -398,10 +394,9 @@ function StaffTab() {
   );
 }
 
-// ---------- роли и права ----------
-
 function RolesTab() {
   const toast = useToast();
+  const confirm = useConfirm();
   const session = useSession();
   const qc = useQueryClient();
   const canManage = session.can("staff.role.manage");
@@ -499,7 +494,7 @@ function RolesTab() {
           {!readOnly && (
             <div className="flex gap-2">
               {!selected.isSystem && (
-                <Button variant="danger" disabled={remove.isPending} onClick={() => remove.mutate()}>
+                <Button variant="danger" disabled={remove.isPending} onClick={() => void confirm({ title: t("deleteRoleQ", { name: roleName(selected.name) }), description: t("deleteRoleText"), danger: true, confirmLabel: t("deleteRole") }).then((ok) => ok && remove.mutate())}>
                   {t("deleteRole")}
                 </Button>
               )}
@@ -556,8 +551,6 @@ function RolesTab() {
     </div>
   );
 }
-
-// ---------- безопасность ----------
 
 function SecurityTab() {
   const toast = useToast();
@@ -652,8 +645,6 @@ function SecurityTab() {
   );
 }
 
-// ---------- тариф ----------
-
 interface Subscription {
   plan: string;
   planName: string;
@@ -715,8 +706,6 @@ function PlanTab() {
     </div>
   );
 }
-
-// ---------- сама страница ----------
 
 function Settings() {
   const router = useRouter();

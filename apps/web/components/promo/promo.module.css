@@ -58,8 +58,6 @@
   transition: opacity 700ms var(--ease);
 }
 
-/* --- сцена: фон, свет, частицы, сетка --- */
-
 .scene {
   position: relative;
   display: grid;
@@ -156,8 +154,6 @@
 @keyframes kp-grid {
   to { transform: translate3d(40px, 40px, 0); }
 }
-
-/* --- текст --- */
 
 .copy {
   position: relative;
@@ -306,8 +302,6 @@
   from { opacity: 0; transform: translate3d(0, 18px, 0); filter: blur(4px); }
   to { opacity: 1; transform: none; filter: blur(0); }
 }
-
-/* --- картинка справа --- */
 
 .visual {
   position: relative;
@@ -548,8 +542,6 @@
   opacity: 0.85;
 }
 
-/* --- плавающие карточки --- */
-
 .cards {
   position: absolute;
   inset: 0;
@@ -637,8 +629,6 @@
     display: none;
   }
 }
-
-/* --- ноутбук с аналитикой --- */
 
 .tilt {
   transform: rotateX(var(--rx, 6deg)) rotateY(var(--ry, -10deg));
@@ -859,8 +849,6 @@
   background: #74c0a4;
 }
 
-/* --- интеграции: центр и узлы --- */
-
 .net {
   position: relative;
   width: 100%;
@@ -1022,8 +1010,6 @@
   border-radius: 8px;
 }
 
-/* --- CTA --- */
-
 .chips {
   display: flex;
   flex-wrap: wrap;
@@ -1115,8 +1101,6 @@
   font-weight: 700;
 }
 
-/* --- кнопки слайдера --- */
-
 .controls {
   position: absolute;
   inset: auto 16px 18px;
@@ -1201,8 +1185,6 @@
   outline: 2px solid var(--mint-2);
   outline-offset: 2px;
 }
-
-/* --- меньше анимации --- */
 
 @media (prefers-reduced-motion: reduce) {
   /* глобально стоит 1ms, а бесконечный цикл по 1мс мерцает. поэтому просто показываем конечное состояние */

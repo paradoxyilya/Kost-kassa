@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { PhoneIncoming, PhoneOutgoing, Plus, Send } from "lucide-react";
 import { campaignSchema, smsParts } from "@kassa/shared";
-import { Badge, Button, EmptyState, Field, Input, Modal, useToast } from "@kassa/ui";
+import { Badge, Button, EmptyState, Field, Input, Modal, useConfirm, useToast } from "@kassa/ui";
 import { api, ApiError } from "@/lib/api";
 import { useIntMsg } from "@/lib/messages/integrations";
 import { parseTenge } from "@/lib/pos";
@@ -16,11 +16,11 @@ type Call = { id: string; direction: "INBOUND" | "OUTBOUND"; fromNumber: string;
 const locked = (e: unknown) => e instanceof ApiError && e.code === "plan_feature";
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
-// ---------- смс рассылки ----------
 export function CampaignsPanel() {
   const { t, dateLocale } = useIntMsg();
   const qc = useQueryClient();
   const toast = useToast();
+  const confirm = useConfirm();
   const list = useQuery({ queryKey: ["sms", "campaigns"], queryFn: () => api<Campaign[]>("/sms/campaigns"), retry: false, refetchInterval: (q) => (q.state.data?.some((c) => c.status === "SENDING") ? 4000 : false) });
   const settings = useQuery({ queryKey: ["sms", "settings"], queryFn: () => api<{ provider: string | null }>("/sms/settings"), retry: false });
   const [open, setOpen] = useState(false);
@@ -63,7 +63,7 @@ export function CampaignsPanel() {
     }
   };
   const send = async (c: Campaign) => {
-    if (!window.confirm(t("campSendQ", { name: c.name, n: c.recipientCount }))) return;
+    if (!(await confirm({ title: t("campSendQ", { name: c.name, n: c.recipientCount }), description: c.text, confirmLabel: t("campSend") }))) return;
     try {
       const r = await api<{ queued: number }>(`/sms/campaigns/${c.id}/send`, { method: "POST" });
       toast({ tone: "ok", title: t("campQueued", { n: r.queued }) });
@@ -162,7 +162,6 @@ export function CampaignsPanel() {
   );
 }
 
-// ---------- звонки ----------
 export function CallsList({ customerId, compact = false }: { customerId?: string; compact?: boolean }) {
   const { t, dateLocale } = useIntMsg();
   const calls = useQuery({ queryKey: ["telephony", "calls", customerId ?? "all"], queryFn: () => api<Call[]>(`/telephony/calls${customerId ? `?customerId=${customerId}` : ""}`), retry: false });

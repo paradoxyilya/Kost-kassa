@@ -28,8 +28,6 @@ export class PurchasingService {
     return auth.allBranches ? {} : { branchId: { in: auth.branchIds } };
   }
 
-  // ---------- поставщики ----------
-
   async suppliers(auth: OrgContext, q?: string) {
     const text = q?.trim();
     const rows = await this.prisma.supplier.findMany({
@@ -108,8 +106,6 @@ export class PurchasingService {
     const rows = await this.prisma.moneyAccount.findMany({ where: { organizationId: auth.orgId, deletedAt: null }, orderBy: { createdAt: "asc" }, select: { id: true, name: true, type: true, balance: true } });
     return rows.map((a) => ({ ...a, balance: n(a.balance) }));
   }
-
-  // ---------- заказы поставщикам ----------
 
   async orders(auth: OrgContext, q: PurchaseListInput) {
     const text = q.q?.trim();

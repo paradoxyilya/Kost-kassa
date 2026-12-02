@@ -81,7 +81,7 @@ export class AuthService {
   async requestCode(email: string, locale: Locale | undefined, captchaToken: string | undefined, meta: RequestMeta): Promise<{ resendInSec: number; expiresInMin: number }> {
     await this.captcha.verify(captchaToken, meta.ip, "login");
     await this.assertCodeRate(email, "LOGIN");
-    this.abuse.assertCanSendMail(meta.ip);
+    this.abuse.assertCanSendMail(meta.ip, email);
 
     const user = await this.prisma.user.findUnique({ where: { email }, select: { locale: true } });
     const code = this.crypto.otp();
@@ -142,7 +142,7 @@ export class AuthService {
       throw new AppError("registration_closed", "Регистрация новых компаний временно закрыта. Попробуйте позже.", HttpStatus.SERVICE_UNAVAILABLE);
     }
     await this.assertCodeRate(input.email, "REGISTER");
-    this.abuse.assertCanSendMail(meta.ip);
+    this.abuse.assertCanSendMail(meta.ip, input.email);
 
     const locale = input.locale ?? "ru";
     const expiresAt = new Date(Date.now() + env().OTP_TTL_MIN * 60_000);
@@ -214,7 +214,7 @@ export class AuthService {
     await this.captcha.verify(captchaToken, meta.ip, "reset");
     await this.assertCodeRate(email, "PASSWORD_RESET");
     // лимит с IP проверяем до адреса, а то по 429 можно понять что аккаунт есть
-    this.abuse.assertCanSendMail(meta.ip);
+    this.abuse.assertCanSendMail(meta.ip, email);
     const expiresAt = new Date(Date.now() + env().OTP_TTL_MIN * 60_000);
     const user = await this.prisma.user.findUnique({ where: { email }, select: { locale: true, deletedAt: true } });
     if (!user || user.deletedAt) {
@@ -250,8 +250,11 @@ export class AuthService {
   // пустой хэш: для несуществующего адреса тратим столько же времени, иначе по задержке видно есть ли аккаунт
   private dummyHash?: Promise<string>;
 
-  async passwordLogin(email: string, password: string, meta: RequestMeta): Promise<LoginResult> {
+  // капчу проверяем до сравнения пароля, чтобы перебор не жёг argon2. токен не пришёл - пускаем (мобилка)
+  async passwordLogin(email: string, password: string, captchaToken: string | undefined, meta: RequestMeta): Promise<LoginResult> {
     this.abuse.assertLoginAllowed(email);
+    this.abuse.assertLoginRate(email, meta.ip);
+    if (captchaToken) await this.captcha.verify(captchaToken, meta.ip, "login");
     const user = await this.prisma.user.findUnique({ where: { email } });
     this.dummyHash ??= this.hashPassword(this.crypto.randomToken());
     const hash = user?.passwordHash && !user.deletedAt ? user.passwordHash : await this.dummyHash;

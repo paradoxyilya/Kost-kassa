@@ -7,6 +7,7 @@ import { AppError, notFound } from "../../common/errors";
 import { PlanLimitsService } from "../../common/plan-limits.service";
 import { PrismaService } from "../../infra/prisma.service";
 import { buildEsfXml } from "./esf-xml";
+import { buildSntXml } from "./snt-xml";
 
 // адреса ИС ЭСФ. тестовый контур - для отладки, там ничего не уходит в налоговую по-настоящему
 const HOSTS = { test: "https://test3.esf.kgd.gov.kz:8443", prod: "https://esf.gov.kz:8443" } as const;
@@ -55,7 +56,7 @@ export class EsfService {
   ) {}
 
   private async soap(mode: Mode, service: string, body: string): Promise<string> {
-    const envelope = `<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:esf="esf"><soapenv:Header/><soapenv:Body>${body}</soapenv:Body></soapenv:Envelope>`;
+    const envelope = `<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:esf="esf" xmlns:snt="v1.snt"><soapenv:Header/><soapenv:Body>${body}</soapenv:Body></soapenv:Envelope>`;
     let res: Response;
     try {
       res = await fetch(`${HOSTS[mode]}/esf-web/ws/api1/${service}`, { method: "POST", headers: { "content-type": "text/xml; charset=utf-8", soapaction: '""' }, body: envelope, signal: AbortSignal.timeout(30_000) });
@@ -130,17 +131,21 @@ export class EsfService {
   }
 
   private async doc(a: OrgContext, id: string) {
-    const d = await this.db.document.findFirst({ where: { id, organizationId: a.orgId, deletedAt: null }, include: { items: { orderBy: { position: "asc" } }, customer: { select: { fullName: true, bin: true, address: true } } } });
+    const d = await this.db.document.findFirst({
+      where: { id, organizationId: a.orgId, deletedAt: null },
+      include: { items: { orderBy: { position: "asc" }, include: { variant: { select: { product: { select: { tnvedCode: true } } } } } }, customer: { select: { fullName: true, bin: true, address: true } } },
+    });
     if (!d) throw notFound("Документ");
-    if (d.type !== "ESF") throw new AppError("not_esf", "В ИС ЭСФ отправляется только документ типа «ЭСФ»", HttpStatus.BAD_REQUEST);
+    if (d.type !== "ESF" && d.type !== "SNT") throw new AppError("not_esf", "В ИС ЭСФ отправляются только ЭСФ и СНТ", HttpStatus.BAD_REQUEST);
     return d;
   }
 
-  // xml счёта-фактуры для подписи. сохраняем ровно ту строку, которую подписали - иначе подпись не сойдётся
+  // xml для подписи. сохраняем ровно ту строку, которую подписали - иначе подпись не сойдётся
   async xml(a: OrgContext, id: string) {
     await this.plans.assertFeature(a.orgId, "edo");
     const d = await this.doc(a, id);
-    if (d.status === "SENT" || d.status === "ACCEPTED") throw new AppError("esf_sent", "ЭСФ уже отправлен", HttpStatus.CONFLICT);
+    if (d.status === "SENT" || d.status === "ACCEPTED") throw new AppError("esf_sent", d.type === "SNT" ? "СНТ уже отправлена" : "ЭСФ уже отправлен", HttpStatus.CONFLICT);
+    if (d.type === "SNT") return this.sntXml(a, d);
     const [org, me] = await Promise.all([
       this.db.organization.findUniqueOrThrow({ where: { id: a.orgId }, select: { name: true, legalName: true, bin: true, address: true, isVatPayer: true, vatSeries: true, vatNumber: true } }),
       this.db.membership.findUniqueOrThrow({ where: { id: a.membershipId }, select: { user: { select: { fullName: true, email: true } } } }),
@@ -158,11 +163,76 @@ export class EsfService {
     return { xml: body, base64: Buffer.from(body, "utf8").toString("base64") };
   }
 
+  private async sntXml(a: OrgContext, d: Awaited<ReturnType<EsfService["doc"]>>) {
+    const org = await this.db.organization.findUniqueOrThrow({ where: { id: a.orgId }, select: { name: true, legalName: true, bin: true, address: true, isVatPayer: true } });
+    if (!d.customer) throw new AppError("esf_customer", "В СНТ нужен получатель", HttpStatus.BAD_REQUEST);
+    if (!d.customer.bin) throw new AppError("snt_customer_bin", `Укажите БИН/ИИН получателя «${d.customer.fullName}» в карточке клиента`, HttpStatus.BAD_REQUEST);
+    // код ТН ВЭД: из строки документа, иначе из карточки товара
+    const lines = d.items.map((i) => ({ i, tnved: i.tnvedCode || i.variant?.product.tnvedCode || "" }));
+    const missing = lines.filter((x) => !x.tnved).map((x) => x.i.name);
+    if (missing.length) throw new AppError("snt_tnved", `Укажите код ТН ВЭД: ${missing.slice(0, 5).join(", ")}${missing.length > 5 ? "…" : ""}`, HttpStatus.BAD_REQUEST);
+    const body = buildSntXml({
+      num: d.number,
+      date: d.date,
+      shippingDate: d.date,
+      seller: { name: org.legalName || org.name, tin: org.bin, address: org.address, isVatPayer: org.isVatPayer },
+      customer: { name: d.customer.fullName, tin: d.customer.bin, address: d.customer.address },
+      lines: lines.map(({ i, tnved }) => ({ name: i.name, unitName: i.unitName, tnvedCode: tnved, quantity: Number(i.quantity), price: Number(i.price), total: Number(i.total), vatRateBp: i.vatRateBp, vatAmount: Number(i.vatAmount) })),
+    });
+    await this.db.document.update({ where: { id: d.id }, data: { payload: { ...((d.payload as Prisma.JsonObject | null) ?? {}), esfBody: body } } });
+    return { xml: body, base64: Buffer.from(body, "utf8").toString("base64") };
+  }
+
+  private async sntSend(a: OrgContext, s: Session, d: Awaited<ReturnType<EsfService["doc"]>>, body: string, b: EsfSendInput) {
+    const xml = await this.soap(
+      s.mode,
+      "SntWebService",
+      `<snt:sntUploadRequest><sessionId>${s.sessionId}</sessionId><sntInfoList><sntInfo><sntBody>${esc(body)}</sntBody><version>SntV1</version><signature>${esc(b.signature)}</signature><signatureType>${b.signatureType}</signatureType></sntInfo></sntInfoList><x509Certificate>${pemBody(b.certificate)}</x509Certificate></snt:sntUploadRequest>`,
+    );
+    const accepted = tag(xml, "acceptedList") ?? "";
+    const declined = tag(xml, "declinedList") ?? "";
+    const sntId = tag(accepted, "sntId");
+    const errors = tags(declined, "error").map((e) => [tag(e, "property"), tag(e, "text") ?? tag(e, "errorCode")].filter(Boolean).join(": "));
+    const ok = !!sntId;
+    await this.db.document.update({
+      where: { id: d.id },
+      data: ok ? { status: "SENT", externalId: sntId, externalStatus: "CREATED", error: null, payload: { ...((d.payload as Prisma.JsonObject) ?? {}), esfMode: s.mode } } : { status: "REJECTED", error: errors.join("\n").slice(0, 4000) || "ИС ЭСФ отклонила СНТ" },
+    });
+    await this.audit.log(a, ok ? "snt.sent" : "snt.declined", { type: "Document", id: d.id }, { mode: s.mode, sntId, errors: errors.slice(0, 10) });
+    return { ok, esfId: sntId, errors };
+  }
+
+  // статусы СНТ: создана -> доставлена -> подтверждена получателем (или отклонена/отозвана)
+  private async sntStatus(s: Session, d: Awaited<ReturnType<EsfService["doc"]>>) {
+    const xml = await this.soap(s.mode, "SntWebService", `<snt:sntQueryStatusByIdRequest><sessionId>${s.sessionId}</sessionId><idList><id>${d.externalId}</id></idList></snt:sntQueryStatusByIdRequest>`);
+    const status = tag(xml, "status");
+    const reg = tag(xml, "registrationNumber");
+    const reason = tag(xml, "cancelReason");
+    const finalStatus =
+      status === "CONFIRMED" || status === "CONFIRMED_BY_OGD"
+        ? "ACCEPTED"
+        : status === "DECLINED" || status === "DECLINED_BY_OGD" || status === "FAILED"
+          ? "REJECTED"
+          : status === "CANCELED" || status === "REVOKED"
+            ? "CANCELLED"
+            : "SENT";
+    // при FAILED причину отдаёт отдельный метод - забираем, чтобы человек видел, что не так
+    let error = reason;
+    if (status === "FAILED") {
+      const errXml = await this.soap(s.mode, "SntWebService", `<snt:sntQueryErrorByIdRequest><sessionId>${s.sessionId}</sessionId><idList><id>${d.externalId}</id></idList></snt:sntQueryErrorByIdRequest>`).catch(() => "");
+      const errs = tags(errXml, "error").map((e) => [tag(e, "property"), tag(e, "text") ?? tag(e, "errorCode")].filter(Boolean).join(": "));
+      if (errs.length) error = errs.join("\n").slice(0, 4000);
+    }
+    await this.db.document.update({ where: { id: d.id }, data: { externalStatus: status, status: finalStatus, ...(error ? { error } : {}), payload: { ...((d.payload as Prisma.JsonObject) ?? {}), esfRegistrationNumber: reg } } });
+    return { status, registrationNumber: reg, cancelReason: reason };
+  }
+
   async send(a: OrgContext, id: string, b: EsfSendInput) {
     const s = this.session(a);
     const d = await this.doc(a, id);
     const body = (d.payload as { esfBody?: string } | null)?.esfBody;
-    if (!body) throw new AppError("esf_xml", "Сначала сформируйте ЭСФ для подписи", HttpStatus.BAD_REQUEST);
+    if (!body) throw new AppError("esf_xml", d.type === "SNT" ? "Сначала сформируйте СНТ для подписи" : "Сначала сформируйте ЭСФ для подписи", HttpStatus.BAD_REQUEST);
+    if (d.type === "SNT") return this.sntSend(a, s, d, body, b);
     const xml = await this.soap(
       s.mode,
       "UploadInvoiceService",
@@ -185,7 +255,8 @@ export class EsfService {
   async status(a: OrgContext, id: string) {
     const s = this.session(a);
     const d = await this.doc(a, id);
-    if (!d.externalId) throw new AppError("esf_not_sent", "ЭСФ ещё не отправлен", HttpStatus.BAD_REQUEST);
+    if (!d.externalId) throw new AppError("esf_not_sent", d.type === "SNT" ? "СНТ ещё не отправлена" : "ЭСФ ещё не отправлен", HttpStatus.BAD_REQUEST);
+    if (d.type === "SNT") return this.sntStatus(s, d);
     const xml = await this.soap(s.mode, "InvoiceService", `<esf:queryInvoiceByIdRequest><sessionId>${s.sessionId}</sessionId><idList><id>${d.externalId}</id></idList></esf:queryInvoiceByIdRequest>`);
     const status = tag(xml, "invoiceStatus");
     const reg = tag(xml, "registrationNumber");
@@ -196,9 +267,14 @@ export class EsfService {
   }
 
   // последние исходящие ЭСФ из ИС ЭСФ как есть - чтобы сверить формат с созданными на портале
-  async samples(a: OrgContext) {
+  async samples(a: OrgContext, kind: "esf" | "snt" = "esf") {
     const s = this.session(a);
     const from = new Date(Date.now() - 90 * 86_400_000).toISOString();
+    if (kind === "snt") {
+      // исходящие СНТ за 90 дней, вместе с телом - по ним сверяем наш формат
+      const xml = await this.soap(s.mode, "SntWebService", `<snt:sntQueryUpdatesRequest><sessionId>${s.sessionId}</sessionId><direction>OUTBOUND</direction><lastEventDate>${from}</lastEventDate><limit>5</limit></snt:sntQueryUpdatesRequest>`);
+      return tags(xml, "sntInfo").slice(0, 5).map((info) => ({ id: tag(info, "sntId"), status: tag(info, "status"), registrationNumber: tag(info, "registrationNumber"), body: tag(info, "sntBody") }));
+    }
     const xml = await this.soap(s.mode, "InvoiceService", `<esf:queryInvoiceRequest><sessionId>${s.sessionId}</sessionId><criteria><direction>OUTBOUND</direction><dateFrom>${from}</dateFrom><dateTo>${new Date().toISOString()}</dateTo><asc>false</asc></criteria></esf:queryInvoiceRequest>`);
     return tags(xml, "invoiceInfo").slice(0, 5).map((info) => ({ id: tag(info, "invoiceId"), status: tag(info, "invoiceStatus"), registrationNumber: tag(info, "registrationNumber"), body: tag(info, "invoiceBody") }));
   }

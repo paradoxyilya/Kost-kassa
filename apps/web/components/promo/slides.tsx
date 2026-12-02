@@ -12,8 +12,6 @@ export const SlideState = createContext({ active: false, running: false });
 type Vars = CSSProperties & Record<`--${string}`, string | number>;
 const v = (o: Record<string, string | number>) => o as Vars;
 
-// --- общее ---
-
 function Background({ warm, grid }: { warm?: boolean; grid?: boolean }) {
   return (
     <>
@@ -138,8 +136,6 @@ function useCycle<T>(values: readonly T[], period: number) {
 
 const fmt = (n: number) => n.toLocaleString("ru-RU").replace(/ /g, " ");
 
-// --- 1. главный баннер ---
-
 export function HeroSlide() {
   const c = PROMO.hero;
   const revenue = useCountTo(184320);
@@ -232,8 +228,6 @@ function PosScreen() {
     </>
   );
 }
-
-// --- 2. ноутбук с аналитикой ---
 
 const TABS = ["Сегодня", "Неделя", "Месяц"] as const;
 const KPI_SETS = [
@@ -373,8 +367,6 @@ export function FeaturesSlide() {
   );
 }
 
-// --- 3. интеграции ---
-
 // координаты в viewBox 600x400, узлы ставлю в те же точки в процентах
 const NODES = [
   { x: 92, y: 70, icon: <ScanLine size={15} />, label: "Сканер штрихкодов" },
@@ -430,7 +422,7 @@ export function IntegrationsSlide() {
               <path key={i} id={`kp-wire-${i}`} d={wire(n.x, n.y)} style={v({ "--d": `${200 + i * 120}ms` })} />
             ))}
             {motion &&
-              NODES.map((n, i) => (
+              NODES.map((_, i) => (
                 <circle key={i} r="3">
                   <animateMotion dur={`${3 + (i % 3)}s`} begin={`${1 + i * 0.4}s`} repeatCount="indefinite" keyPoints={i % 2 ? "0;1" : "1;0"} keyTimes="0;1" calcMode="linear">
                     <mpath href={`#kp-wire-${i}`} />
@@ -468,8 +460,6 @@ export function IntegrationsSlide() {
     </div>
   );
 }
-
-// --- 4. призыв ---
 
 export function CtaSlide() {
   const c = PROMO.cta;

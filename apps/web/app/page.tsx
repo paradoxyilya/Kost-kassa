@@ -4,6 +4,7 @@ import { ArrowRight, Check, Download, Minus } from "lucide-react";
 import { PLANS, TRIAL_DAYS, type Feature } from "@kassa/shared";
 import { cn, formatMoney } from "@kassa/ui";
 import { Logo } from "@/components/logo";
+import { PlanCalculator } from "@/components/plan-calculator";
 import { PromoSlider } from "@/components/promo/promo-slider";
 import { ThemeToggle } from "@/components/theme-toggle";
 
@@ -312,7 +313,8 @@ export default async function Landing() {
               </div>
             ))}
           </div>
-          <p className="mt-2 border-t border-line pt-6 text-base text-ink-3">Пока все тарифы бесплатные — оплату подключим позже и заранее предупредим. Отправка ЭСФ и СНТ в ИС ЭСФ и настоящий ОФД появятся после подключения к государственным системам.</p>
+          <PlanCalculator features={PAID_FEATURES} />
+          <p className="mt-8 border-t border-line pt-6 text-base text-ink-3">Пока все тарифы бесплатные — оплату подключим позже и заранее предупредим. Отправка ЭСФ и СНТ в ИС ЭСФ и настоящий ОФД появятся после подключения к государственным системам.</p>
         </section>
 
         {/* вопросы */}

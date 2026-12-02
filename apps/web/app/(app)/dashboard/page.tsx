@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { Area, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { CheckCircle2, ChevronRight, Circle, Download, PackagePlus, PlayCircle, Receipt, ScanLine } from "lucide-react";
 import { Button, cn, EmptyState, formatMoney, formatMoneyShort, formatNumber, formatPercent, Segmented, Select, Stat, StatusDot, Table, Td, Th, Tr } from "@kassa/ui";
@@ -10,7 +10,7 @@ import { PageHeader, Section } from "@/components/app-shell";
 import { api, ApiError } from "@/lib/api";
 import { useStoreData } from "@/lib/catalog";
 import { useDemo } from "@/lib/demo";
-import { ATTENTION, BRANCH_SALES, PAYMENT_SHARES, hourlySeries, kpis, revenueSeries, STAFF_SALES, topProducts, type Period } from "@/lib/mock";
+import { ATTENTION, BRANCH_SALES, heatmapSeries, PAYMENT_SHARES, hourlySeries, kpis, revenueSeries, STAFF_SALES, topProducts, type Period } from "@/lib/mock";
 import { dashboardKey } from "@/lib/pos";
 import { useSession } from "@/lib/session";
 import { useDashMsg } from "@/lib/messages/dashboard";
@@ -63,6 +63,69 @@ function ShareList({ rows, total }: { rows: { name: string; role?: string; share
   );
 }
 
+// тепловая карта: строки - дни недели (с понедельника), столбцы - часы с 7 до 23.
+// чем темнее ячейка, тем больше чеков; ярче всех - самый оживлённый слот
+const HEAT_HOURS = Array.from({ length: 17 }, (_, i) => i + 7);
+const HEAT_ROWS = [1, 2, 3, 4, 5, 6, 0]; // EXTRACT(DOW): 0 - воскресенье
+
+type HeatCell = { dow: number; hour: number; receipts: number };
+
+// короткое название дня недели по коду SQL (0 - воскресенье); 2026-11-16 - понедельник
+const dayShort = (dow: number, locale: string) => new Date(Date.UTC(2026, 10, 16 + ((dow + 6) % 7))).toLocaleDateString(locale, { weekday: "short", timeZone: "UTC" });
+const busiestCell = (cells: HeatCell[]) => cells.reduce<HeatCell | null>((best, c) => (c.receipts > (best?.receipts ?? 0) ? c : best), null);
+
+function ActivityHeatmap({ days, cells }: { days: number; cells: HeatCell[] }) {
+  const { t, dateLocale } = useDashMsg();
+  const dayLabel = (dow: number) => dayShort(dow, dateLocale);
+  const byCell = useMemo(() => new Map(cells.map((c) => [`${c.dow}:${c.hour}`, c.receipts])), [cells]);
+  const max = cells.reduce((m, c) => Math.max(m, c.receipts), 0);
+  const peak = busiestCell(cells);
+
+  if (!max) return <p className="text-base text-ink-3">{t("heatEmpty")}</p>;
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="overflow-x-auto">
+        <div className="grid min-w-[34rem] gap-[3px]" style={{ gridTemplateColumns: `2.75rem repeat(${HEAT_HOURS.length}, minmax(0, 1fr))` }}>
+          <span />
+          {HEAT_HOURS.map((h) => (
+            <span key={h} className="pb-1 text-center text-xs tnum text-ink-3">
+              {h % 3 === 1 ? h : ""}
+            </span>
+          ))}
+          {HEAT_ROWS.map((dow) => (
+            <Fragment key={dow}>
+              <span className="flex items-center text-xs text-ink-3">{dayLabel(dow)}</span>
+              {HEAT_HOURS.map((h) => {
+                const v = byCell.get(`${dow}:${h}`) ?? 0;
+                const isPeak = !!peak && peak.dow === dow && peak.hour === h;
+                return (
+                  <span
+                    key={h}
+                    title={t("heatCell", { d: dayLabel(dow), h: `${h}:00`, n: formatNumber(v) })}
+                    className={cn("h-6 rounded-[3px]", v === 0 && "bg-sunken", isPeak && "outline outline-1 outline-offset-1 outline-ink")}
+                    style={v ? { background: `color-mix(in srgb, var(--accent-ink) ${Math.round(14 + (v / max) * 86)}%, var(--sunken))` } : undefined}
+                  />
+                );
+              })}
+            </Fragment>
+          ))}
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-ink-3">
+        <span>{t("heatHint", { n: days })}</span>
+        <span className="flex items-center gap-2">
+          {t("heatLess")}
+          {[0.12, 0.35, 0.6, 0.85, 1].map((k) => (
+            <span key={k} className="h-3 w-3 rounded-[2px]" style={{ background: `color-mix(in srgb, var(--accent-ink) ${Math.round(14 + k * 86)}%, var(--sunken))` }} />
+          ))}
+          {t("heatMore")}
+        </span>
+      </div>
+    </div>
+  );
+}
+
 export default function DashboardPage() {
   const { demo } = useDemo();
   return demo ? <DemoDashboard /> : <RealDashboard />;
@@ -84,6 +147,7 @@ interface Dashboard {
   staff: { name: string; revenue: number; receipts: number }[];
   branches: { name: string; revenue: number }[];
   recent: { id: string; number: string; type: "SALE" | "REFUND"; completedAt: string; total: number; cashier: string; methods: string[]; fiscal: string | null }[];
+  heatmap: { days: number; cells: HeatCell[] };
 }
 
 
@@ -139,6 +203,10 @@ function RealDashboard() {
   const chartSeries = d?.series.map((s) => (s.date ? { ...s, label: new Date(`${s.date}T00:00:00`).toLocaleDateString(dateLocale, { day: "numeric", month: "short" }) } : s));
   const peak = d ? Math.max(...d.hours.map((h) => h.receipts)) : 0;
   const peakHour = d?.hours.find((h) => h.receipts === peak && peak > 0)?.hour;
+  const heatPeak = useMemo(() => {
+    const best = d ? busiestCell(d.heatmap.cells) : null;
+    return best ? { day: dayShort(best.dow, dateLocale), hour: `${best.hour}:00` } : null;
+  }, [d, dateLocale]);
 
   return (
     <div className="flex min-w-0 flex-col gap-8">
@@ -255,6 +323,10 @@ function RealDashboard() {
                   </div>
                 </Section>
               </div>
+
+              <Section title={t("heatTitle")} aside={heatPeak ? t("heatPeak", { d: heatPeak.day, h: heatPeak.hour }) : undefined}>
+                <ActivityHeatmap days={d.heatmap.days} cells={d.heatmap.cells} />
+              </Section>
 
               <div className="grid gap-8 lg:grid-cols-3">
                 <Section title={t("top")} className="lg:col-span-2">
@@ -495,11 +567,16 @@ function DemoDashboard() {
   const k = useMemo(() => kpis(period), [period]);
   const series = useMemo(() => revenueSeries(period), [period]);
   const hours = useMemo(() => hourlySeries(), []);
+  const heat = useMemo(() => heatmapSeries(), []);
   const top = useMemo(() => topProducts(period), [period]);
   const peak = Math.max(...hours.map((h) => h.receipts));
   const { t, dateLocale } = useDashMsg();
   const vs = t(`vs.${period}`);
   const weekday = (i: number) => new Date(Date.UTC(2026, 10, 16 + i)).toLocaleDateString(dateLocale, { weekday: "short", timeZone: "UTC" });
+  const heatPeak = useMemo(() => {
+    const best = busiestCell(heat.cells);
+    return best ? { day: dayShort(best.dow, dateLocale), hour: `${best.hour}:00` } : null;
+  }, [heat, dateLocale]);
   const demoSeries = period === "week" ? series.map((s, i) => ({ ...s, label: weekday(i) })) : series;
   const demoDate = new Date(Date.UTC(2026, 10, 16)).toLocaleDateString(dateLocale, { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
   const role = (r: string) => (r === "Кассир" ? t("roleCashier") : r === "Администратор" ? t("roleAdmin") : r);
@@ -584,6 +661,10 @@ function DemoDashboard() {
           </div>
         </Section>
       </div>
+
+      <Section title={t("heatTitle")} aside={heatPeak ? t("heatPeak", { d: heatPeak.day, h: heatPeak.hour }) : undefined}>
+        <ActivityHeatmap days={heat.days} cells={heat.cells} />
+      </Section>
 
       <div className="grid gap-8 lg:grid-cols-3">
         <Section
