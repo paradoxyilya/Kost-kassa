@@ -111,6 +111,20 @@ export function hourlySeries() {
   return shape.map((s, i) => ({ hour: String(8 + i), receipts: Math.round(s * 38 + noise(i, 5) * 5) }));
 }
 
+// демо-карта: будни ровнее, пятница и суббота заметно живее, пик обычно ближе к вечеру
+export function heatmapSeries() {
+  const weekday = [0.8, 0.9, 1, 1.05, 1.3, 1.5, 1.1]; // ПН..ВС
+  const hour = [0, 0, 0, 0, 0, 0, 0, 0.3, 0.6, 0.9, 1.0, 1.1, 1.6, 1.2, 0.9, 0.8, 0.9, 1.3, 1.6, 1.4, 0.9, 0.5, 0.2, 0];
+  const cells: { dow: number; hour: number; receipts: number }[] = [];
+  for (let d = 0; d < 7; d++) {
+    for (let h = 7; h < 24; h++) {
+      const jitter = noise(d * 24 + h, 7);
+      cells.push({ dow: (d + 1) % 7, hour: h, receipts: Math.max(0, Math.round(hour[h]! * weekday[d]! * 9 + jitter * 4 - 1)) });
+    }
+  }
+  return { days: 28, cells };
+}
+
 export function kpis(period: Period) {
   const k = period === "today" ? 1 : period === "week" ? 5.6 : 23.8;
   const revenue = Math.round(186_400 * k) * T;

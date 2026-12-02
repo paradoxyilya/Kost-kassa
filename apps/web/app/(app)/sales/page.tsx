@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Minus, Plus, Receipt, RotateCcw, Undo2 } from "lucide-react";
-import { Badge, Button, cn, EmptyState, Field, formatMoney, formatNumber, Input, Modal, SearchInput, Segmented, Select, StatusDot, Table, Td, Th, Tr, useToast } from "@kassa/ui";
+import { Badge, Button, cn, EmptyState, Field, formatMoney, formatNumber, Input, Modal, SearchInput, Segmented, Select, StatusDot, Table, Td, Th, Tr, useToast, DetailSkeleton } from "@kassa/ui";
 import { PageHeader } from "@/components/app-shell";
 import { api, ApiError } from "@/lib/api";
 import { Pagination } from "@/lib/admin";
@@ -221,7 +221,7 @@ function SaleModal({ id, onOpen, onClose, canRefund }: { id: string; onOpen: (id
       }
     >
       {sale.isLoading ? (
-        <p className="py-8 text-center text-ink-3">{t("loading")}</p>
+        <DetailSkeleton />
       ) : sale.error || !s ? (
         <p className="text-bad">{errText(sale.error)}</p>
       ) : (

@@ -136,7 +136,8 @@ export const twoFactorLoginSchema = z.object({ challengeToken: z.string().min(10
 export const totpCodeSchema = z.object({ code: otp });
 export const refreshSchema = z.object({ refreshToken: z.string().min(20).optional() });
 export const switchOrganizationSchema = z.object({ organizationId: uuid });
-export const passwordLoginSchema = z.object({ email, password: z.string().min(1, "Введите пароль").max(200) });
+// captchaToken необязателен: веб присылает его всегда, старые сборки мобилки живут без него
+export const passwordLoginSchema = z.object({ email, password: z.string().min(1, "Введите пароль").max(200), captchaToken: z.string().max(4000).optional() });
 // новый пароль. если пароль уже был - нужен текущий, чтобы чужой с открытым приложением не сменил
 export const setPasswordSchema = z.object({ password: passwordSchema, currentPassword: z.string().max(200).optional() });
 // имя и телефон. почту меняем только через поддержку, по ней же входят

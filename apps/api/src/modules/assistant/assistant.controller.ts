@@ -1,7 +1,7 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Req, Res } from "@nestjs/common";
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Res } from "@nestjs/common";
 import { ApiBearerAuth, ApiOperation, ApiProduces, ApiTags } from "@nestjs/swagger";
 import { Throttle } from "@nestjs/throttler";
-import type { Request, Response } from "express";
+import type { Response } from "express";
 import { Auth, AuthContext } from "../../common/auth-context";
 import { AssistantChatDto, SupportMessageDto, SupportRequestDto } from "../../common/dto";
 import { AssistantService } from "./assistant.service";
@@ -52,7 +52,7 @@ export class AssistantController {
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @ApiProduces("text/event-stream")
   @ApiOperation({ summary: "Задать вопрос. Ответ — поток Server-Sent Events: meta, delta, done, error" })
-  chat(@Auth() auth: AuthContext, @Body() dto: AssistantChatDto, @Req() req: Request, @Res() res: Response) {
+  chat(@Auth() auth: AuthContext, @Body() dto: AssistantChatDto, @Res() res: Response) {
     return this.assistant.chat(auth, dto, res, (cb) => res.on("close", () => !res.writableFinished && cb()));
   }
 

@@ -11,7 +11,9 @@ import { CaptchaService } from "../../infra/captcha.service";
 import { AuthService, LoginResult } from "./auth.service";
 import type { RequestMeta } from "./tokens.service";
 
-const COOKIE = "kassa_rt";
+// имя cookie: __Host- требует secure и path=/, браузер не даст навесить её с другого домена.
+// Локальный HTTP использует обычное имя cookie.
+const COOKIE = env().NODE_ENV === "production" ? "__Host-kassa_rt" : "kassa_rt";
 const strict = { default: { limit: 10, ttl: 60_000 } };
 // всё что шлёт письма - построже, 5 в минуту с IP
 const mailing = { default: { limit: 5, ttl: 60_000 } };
@@ -22,7 +24,7 @@ const meta = (req: Request): RequestMeta => ({ ip: req.ip, userAgent: req.header
 function setCookie(res: Response, refreshToken: string) {
   res.cookie(COOKIE, refreshToken, {
     httpOnly: true,
-    sameSite: "lax",
+    sameSite: "strict",
     secure: env().NODE_ENV === "production",
     path: "/",
     maxAge: env().REFRESH_TTL_DAYS * 86_400_000,
@@ -110,7 +112,7 @@ export class AuthController {
   @HttpCode(200)
   @ApiOperation({ summary: "Войти по паролю (если он задан)" })
   async passwordLogin(@Body() dto: PasswordLoginDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    return withCookie(res, await this.auth.passwordLogin(dto.email, dto.password, meta(req)));
+    return withCookie(res, await this.auth.passwordLogin(dto.email, dto.password, dto.captchaToken, meta(req)));
   }
 
   @Public()
@@ -139,7 +141,7 @@ export class AuthController {
   @HttpCode(204)
   async logout(@Auth() auth: AuthContext, @Res({ passthrough: true }) res: Response) {
     await this.auth.logout(auth);
-    res.clearCookie(COOKIE, { path: "/" });
+    res.clearCookie(COOKIE, { path: "/", httpOnly: true, sameSite: "strict", secure: env().NODE_ENV === "production" });
   }
 
   @ApiBearerAuth()

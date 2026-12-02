@@ -3,7 +3,7 @@
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ClipboardCheck, PackageMinus, PackagePlus, ScanBarcode, Trash2 } from "lucide-react";
-import { Badge, Button, cn, EmptyState, Field, formatMoney, formatNumber, Input, Modal, SearchInput, Select, Table, Td, Th, Tr, useToast } from "@kassa/ui";
+import { Badge, Button, cn, EmptyState, Field, formatMoney, formatNumber, Input, Modal, SearchInput, Select, Table, Td, Th, Tr, useToast, DetailSkeleton } from "@kassa/ui";
 import { api, ApiError } from "@/lib/api";
 import { Pagination } from "@/lib/admin";
 import { productsKey } from "@/lib/catalog";
@@ -150,7 +150,7 @@ function DocModal({ id, onClose }: { id: string; onClose: () => void }) {
   return (
     <Modal open onClose={onClose} size="lg" title={d ? `${t(`${d.type}.one`)} № ${d.number}` : t("document")} description={d ? `${when(d.postedAt)} · ${d.warehouse.name}${d.author ? ` · ${d.author}` : ""}` : undefined} footer={<Button onClick={onClose}>{t("close")}</Button>}>
       {doc.isLoading ? (
-        <p className="py-8 text-center text-ink-3">{t("loading")}</p>
+        <DetailSkeleton />
       ) : !d ? (
         <p className="text-bad">{errText(doc.error)}</p>
       ) : (

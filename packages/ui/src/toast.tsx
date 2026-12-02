@@ -57,7 +57,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={value}>
       {children}
-      <div className="pointer-events-none fixed inset-x-4 bottom-4 z-[60] flex flex-col items-center gap-2 sm:inset-x-auto sm:right-6 sm:bottom-6 sm:items-end" aria-live="polite">
+      <div className="pointer-events-none fixed inset-x-4 bottom-[calc(1rem+var(--tabbar-h,0px))] z-[60] flex flex-col items-center gap-2 sm:inset-x-auto sm:right-6 sm:bottom-[calc(1.5rem+var(--tabbar-h,0px))] sm:items-end" aria-live="polite">
         {items.map((t) => (
           <div key={t.id} className="pointer-events-auto flex w-full max-w-[380px] animate-rise items-start gap-3 rounded-md border border-line-strong bg-surface py-3 pr-2 pl-4 shadow-pop">
             <span className={cn("mt-0.5", iconTone[t.tone])}>{icon[t.tone]}</span>

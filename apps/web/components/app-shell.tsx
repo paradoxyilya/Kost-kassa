@@ -2,10 +2,12 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, FileText, LogOut, LayoutDashboard, Menu, Package, Receipt, ScanLine, Settings, ShieldCheck, Truck, UserCog, Users, Wallet, Wrench } from "lucide-react";
-import { useState } from "react";
-import { Button, cn, IconButton, Modal, Switch } from "@kassa/ui";
+import { BarChart3, FileText, LogOut, LayoutDashboard, Menu, Package, Receipt, ScanLine, Search, Settings, ShieldCheck, Truck, UserCog, Users, Wallet, Wrench } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Button, cn, IconButton, Kbd, Modal, Switch } from "@kassa/ui";
 import { AssistantWidget } from "./assistant-widget";
+import { CommandPalette, usePaletteHotkey } from "./command-palette";
+import { useUxMsg } from "@/lib/messages/ux";
 import { Logo } from "./logo";
 import { ThemeToggle } from "./theme-toggle";
 import { LanguageSwitcher, usePlanName } from "@/lib/i18n";
@@ -74,8 +76,91 @@ function PosLink({ className }: { className?: string }) {
   );
 }
 
+// нижняя панель на телефоне: четыре частых раздела, касса посередине и «ещё» с полным меню
+const TABS: { href: string; label: ShellKey; icon: typeof Receipt }[] = [
+  { href: "/dashboard", label: "nav.dashboard", icon: LayoutDashboard },
+  { href: "/sales", label: "nav.sales", icon: Receipt },
+  { href: "/stock", label: "tab.stock", icon: Package },
+];
+
+function TabBar({ onMore, menuOpen }: { onMore: () => void; menuOpen: boolean }) {
+  const pathname = usePathname();
+  const { t } = useShellMsg();
+  const isActive = (href: string) => pathname === href || pathname.startsWith(href + "/");
+  const onTab = TABS.some((x) => isActive(x.href));
+  const item = (active: boolean) =>
+    cn("flex min-w-0 flex-col items-center justify-center gap-0.5 text-[11px] leading-tight transition-colors duration-150", active ? "font-medium text-accent-ink" : "text-ink-3 hover:text-ink");
+  const tab = (x: (typeof TABS)[number]) => {
+    const active = isActive(x.href);
+    return (
+      <Link key={x.href} href={x.href} aria-current={active ? "page" : undefined} className={item(active)}>
+        <x.icon size={22} strokeWidth={active ? 2.25 : 1.75} />
+        <span className="max-w-full truncate px-1">{t(x.label)}</span>
+      </Link>
+    );
+  };
+  return (
+    <nav aria-label={t("menu")} className="has-tabbar fixed inset-x-0 bottom-0 z-30 border-t border-line bg-bg/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
+      <div className="mx-auto grid h-[3.75rem] max-w-[560px] grid-cols-5">
+        {tab(TABS[0]!)}
+        {tab(TABS[1]!)}
+        <Link href="/pos" className="flex flex-col items-center justify-center gap-0.5 text-[11px] leading-tight font-medium text-ink">
+          <span className="-mt-5 flex size-12 items-center justify-center rounded-full bg-accent text-on-accent shadow-pop ring-4 ring-bg">
+            <ScanLine size={22} />
+          </span>
+          {t("pos")}
+        </Link>
+        {tab(TABS[2]!)}
+        <button type="button" onClick={onMore} aria-expanded={menuOpen} className={item(menuOpen || !onTab)}>
+          <Menu size={22} strokeWidth={menuOpen || !onTab ? 2.25 : 1.75} />
+          <span>{t("tab.more")}</span>
+        </button>
+      </div>
+    </nav>
+  );
+}
+
+// кнопка поиска: в меню слева и в шапке на телефоне
+function SearchButton({ onClick, compact }: { onClick: () => void; compact?: boolean }) {
+  const { t } = useUxMsg();
+  if (compact)
+    return (
+      <IconButton label={t("search")} onClick={onClick}>
+        <Search size={18} />
+      </IconButton>
+    );
+  return (
+    <button type="button" onClick={onClick} className="mt-2 flex h-9 w-full items-center gap-2 rounded-md border border-line px-3 text-sm text-ink-3 transition-colors duration-150 hover:bg-sunken/60 hover:text-ink">
+      <Search size={16} />
+      <span className="flex-1 text-left">{t("search")}</span>
+      <Kbd>Ctrl K</Kbd>
+    </button>
+  );
+}
+
+// название вкладки браузера по разделу: «Продажи · Kassa»
+function useTabTitle() {
+  const pathname = usePathname();
+  const { t } = useShellMsg();
+  useEffect(() => {
+    const item = NAV.flatMap((g) => g.items).find((x) => pathname === x.href || pathname.startsWith(x.href + "/"));
+    if (!item) return;
+    const title = `${t(item.label)} · Kassa`;
+    document.title = title;
+    // next после загрузки подставляет заголовок из layout - следим за <title> и возвращаем свой
+    const obs = new MutationObserver(() => {
+      if (document.title !== title) document.title = title;
+    });
+    obs.observe(document.head, { subtree: true, childList: true, characterData: true });
+    return () => obs.disconnect();
+  }, [pathname, t]);
+}
+
 export function AppShell({ children }: { children: React.ReactNode }) {
   const [menu, setMenu] = useState(false);
+  const [palette, setPalette] = useState(false);
+  usePaletteHotkey(() => setPalette(true));
+  useTabTitle();
   const { me, logout } = useSession();
   const { demo, setDemo } = useDemo();
   const { t } = useShellMsg();
@@ -95,6 +180,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <span className="block truncate text-xs text-ink-3">{planLine}</span>
         </Link>
         <PosLink className="mt-3" />
+        <SearchButton onClick={() => setPalette(true)} />
         <div className="no-scrollbar mt-5 min-h-0 flex-1 overflow-y-auto">
           <NavList />
         </div>
@@ -131,12 +217,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Logo />
           </div>
           <div className="flex items-center gap-1">
+            <SearchButton compact onClick={() => setPalette(true)} />
             <LanguageSwitcher className="h-9 px-1 text-xs" />
             <ThemeToggle />
-            <Link href="/pos" className="flex h-9 items-center gap-2 rounded-md bg-accent px-3 text-sm font-medium text-on-accent">
-              <ScanLine size={16} />
-              {t("pos")}
-            </Link>
+            <IconButton label={t("logout")} onClick={() => void logout()} className="-mr-2">
+              <LogOut size={18} />
+            </IconButton>
           </div>
         </header>
         {me?.organization?.status === "BLOCKED" && (
@@ -159,13 +245,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </Button>
           </div>
         )}
-        <main className="mx-auto w-full max-w-[1280px] px-4 py-6 sm:px-8 sm:py-8">{children}</main>
+        <main className="mx-auto w-full max-w-[1280px] px-4 pt-6 pb-[calc(1.5rem+var(--tabbar-h))] sm:px-8 sm:pt-8 sm:pb-[calc(2rem+var(--tabbar-h))]">{children}</main>
       </div>
 
+      <TabBar onMore={() => setMenu(true)} menuOpen={menu} />
       <AssistantWidget />
+      <CommandPalette open={palette} onClose={() => setPalette(false)} />
 
       <Modal open={menu} onClose={() => setMenu(false)} title={orgName} description={planLine}>
         <NavList onNavigate={() => setMenu(false)} />
+        {me?.user.platformRole === "SUPERADMIN" && (
+          <Link href="/admin" onClick={() => setMenu(false)} className="mt-3 flex h-9 items-center gap-3 rounded-md px-3 text-sm text-ink-2 hover:bg-sunken/60 hover:text-ink">
+            <ShieldCheck size={16} />
+            {t("admin")}
+          </Link>
+        )}
         <div className="mt-5 border-t border-line pt-4">
           <Switch checked={demo} onChange={setDemo} label={t("demo")} hint={t("demoHint")} />
         </div>

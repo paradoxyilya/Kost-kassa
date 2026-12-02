@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Put } from "@nestjs/common";
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query } from "@nestjs/common";
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import { Throttle } from "@nestjs/throttler";
 import { Auth, OrgContext, RequirePermission } from "../../common/auth-context";
@@ -65,7 +65,7 @@ export class EsfController {
 
   @Get("samples")
   @RequirePermission("edo.manage")
-  samples(@Auth() a: OrgContext) {
-    return this.esf.samples(a);
+  samples(@Auth() a: OrgContext, @Query("kind") kind?: string) {
+    return this.esf.samples(a, kind === "snt" ? "snt" : "esf");
   }
 }

@@ -1,0 +1,10 @@
+[Unit]
+Description=Check Kassa every ten minutes
+
+[Timer]
+OnCalendar=*-*-* *:00/10:00
+Persistent=true
+Unit=kassa-monitor.service
+
+[Install]
+WantedBy=timers.target

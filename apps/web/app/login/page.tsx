@@ -241,14 +241,18 @@ function LoginForm() {
     const parsed = requestCodeSchema.safeParse({ email });
     if (!parsed.success) return setError(parsed.error.issues[0]!.message);
     if (!password) return setError("Введите пароль");
+    const captcha = (await captchaRef.current?.getToken()) ?? "";
+    if (!captcha) return setError("Подтвердите, что вы не робот: отметьте галочку или обновите страницу. Так мы защищаем вход от перебора.");
     setBusy(true);
     setError("");
     try {
-      finish(await api<LoginResult>("/auth/password", { body: { email: parsed.data.email, password } }));
+      finish(await api<LoginResult>("/auth/password", { body: { email: parsed.data.email, password, captchaToken: captcha } }));
     } catch (e) {
       fail(e);
       setPassword("");
     } finally {
+      // токен капчи одноразовый: следующая попытка требует новую галочку
+      captchaRef.current?.reset();
       setBusy(false);
     }
   }
@@ -429,11 +433,10 @@ function LoginForm() {
             </div>
             <Input id="login-password" type="password" autoComplete="current-password" className="h-12 text-md" value={password} onChange={(e) => setPassword(e.target.value)} invalid={!!error} />
           </div>
-        ) : (
-          <div className="mt-4">
-            <Recaptcha ref={captchaRef} action="login" />
-          </div>
-        )}
+        ) : null}
+        <div className="mt-4">
+          <Recaptcha ref={captchaRef} action="login" />
+        </div>
         {error && (
           <p role="alert" className="mt-3 text-sm text-bad">
             {error}

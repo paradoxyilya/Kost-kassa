@@ -4,7 +4,6 @@ import { SYSTEM_ROLES, type CreateOrganizationInput, type UpdateOrganizationInpu
 import type { AuthContext, OrgContext } from "../../common/auth-context";
 import { AuditService, diff } from "../../common/audit.service";
 import { notFound } from "../../common/errors";
-import { PlanLimitsService } from "../../common/plan-limits.service";
 import { PrismaService } from "../../infra/prisma.service";
 import { SettingsService } from "../../infra/settings.service";
 
@@ -38,7 +37,6 @@ export class OrganizationsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
-    private readonly plans: PlanLimitsService,
     private readonly settings: SettingsService,
   ) {}
 

@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Check, Copy, ExternalLink, KeyRound, PhoneCall, Plus, Send, Webhook } from "lucide-react";
 import { API_SCOPES, WEBHOOK_EVENTS, apiKeyCreateSchema, smsSettingsSchema, webhookSchema, type ApiScope, type WebhookEvent } from "@kassa/shared";
-import { Badge, Button, Checkbox, EmptyState, Field, Input, Modal, Select, useToast } from "@kassa/ui";
+import { Badge, Button, Checkbox, EmptyState, Field, Input, Modal, Select, useConfirm, useToast } from "@kassa/ui";
 import { api, ApiError } from "@/lib/api";
 import { useDemo } from "@/lib/demo";
 import { useIntMsg } from "@/lib/messages/integrations";
@@ -53,10 +53,10 @@ function Section({ icon, title, text, action, children }: { icon: React.ReactNod
   );
 }
 
-// ---------- api ключи ----------
 function ApiKeys({ t, dateLocale }: { t: T; dateLocale: string }) {
   const qc = useQueryClient();
   const toast = useToast();
+  const confirm = useConfirm();
   const keys = useQuery({ queryKey: ["integrations", "keys"], queryFn: () => api<Key[]>("/integrations/api-keys"), retry: false });
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
@@ -81,7 +81,7 @@ function ApiKeys({ t, dateLocale }: { t: T; dateLocale: string }) {
     }
   };
   const revoke = async (k: Key) => {
-    if (!window.confirm(t("apiRevokeQ", { name: k.name }))) return;
+    if (!(await confirm({ title: t("apiRevokeQ", { name: k.name }), danger: true, confirmLabel: t("apiRevoke") }))) return;
     try {
       await api(`/integrations/api-keys/${k.id}`, { method: "DELETE" });
       await qc.invalidateQueries({ queryKey: ["integrations", "keys"] });
@@ -159,10 +159,10 @@ function ApiKeys({ t, dateLocale }: { t: T; dateLocale: string }) {
   );
 }
 
-// ---------- вебхуки ----------
 function Webhooks({ t, dateLocale }: { t: T; dateLocale: string }) {
   const qc = useQueryClient();
   const toast = useToast();
+  const confirm = useConfirm();
   const hooks = useQuery({ queryKey: ["integrations", "hooks"], queryFn: () => api<Hook[]>("/integrations/webhooks"), retry: false });
   const [edit, setEdit] = useState<Hook | "new" | null>(null);
   const [url, setUrl] = useState("");
@@ -210,7 +210,7 @@ function Webhooks({ t, dateLocale }: { t: T; dateLocale: string }) {
     }
   };
   const remove = async (h: Hook) => {
-    if (!window.confirm(t("hookDelQ", { url: h.url }))) return;
+    if (!(await confirm({ title: t("hookDelQ", { url: h.url }), danger: true, confirmLabel: t("del") }))) return;
     await api(`/integrations/webhooks/${h.id}`, { method: "DELETE" }).catch((e) => toast({ tone: "bad", title: errText(e, t) }));
     await refresh();
   };
@@ -288,7 +288,6 @@ function Webhooks({ t, dateLocale }: { t: T; dateLocale: string }) {
   );
 }
 
-// ---------- смс ----------
 function SmsSettings({ t }: { t: T }) {
   const qc = useQueryClient();
   const toast = useToast();
@@ -346,7 +345,6 @@ function SmsSettings({ t }: { t: T }) {
   );
 }
 
-// ---------- телефония ----------
 function Telephony({ t }: { t: T }) {
   const qc = useQueryClient();
   const toast = useToast();

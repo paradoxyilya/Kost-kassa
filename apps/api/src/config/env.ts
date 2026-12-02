@@ -7,8 +7,14 @@ export const RECAPTCHA_TEST_SECRET = "6LeIxAcTAAAAAGG-vFI1TnRWxMZNFuojJ4WifJWe";
 const schema = z
   .object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
-  // каким прокси верить в X-Forwarded-For. loopback = только next на этой же машине, снаружи IP не подделать
-  TRUST_PROXY: z.string().default("loopback"),
+  // каким прокси верить в X-Forwarded-For. 1 = ровно один хоп (nginx на этой же машине),
+  // тогда X-Forwarded-For, подсунутый клиентом, не подделать. loopback тоже годится, но он
+  // доверяет всей цепочке слева - в проде ставь "1"
+  TRUST_PROXY: z.string().default("1"),
+  // документация api. on/off напрямую или пусто = выключена в проде, включена локально
+  SWAGGER: z.enum(["on", "off"]).optional(),
+  SWAGGER_USER: z.string().optional(),
+  SWAGGER_PASSWORD: z.string().optional(),
   RECAPTCHA_SITE_KEY: z.string().default(RECAPTCHA_TEST_SITE_KEY),
   RECAPTCHA_SECRET_KEY: z.string().default(RECAPTCHA_TEST_SECRET),
   // v2 = галочка "я не робот", v3 = невидимая с оценкой 0..1. какая - зависит от ключа в гугле
@@ -17,6 +23,8 @@ const schema = z
   // чтобы ящик-отправитель не забанили за спам: лимит писем в сутки на сервер и в час с IP
   MAIL_DAILY_LIMIT: z.coerce.number().int().min(1).default(400),
   MAIL_PER_IP_HOURLY: z.coerce.number().int().min(1).default(10),
+  // и потолок на один адрес получателя - его не обойти подменой X-Forwarded-For
+  MAIL_PER_EMAIL_HOURLY: z.coerce.number().int().min(1).default(4),
   // ключ nationalcatalog.kz, можно не ставить, тогда ищем через открытый api nct.gov.kz
   NATIONAL_CATALOG_API_KEY: z.string().optional(),
   NATIONAL_CATALOG_URL: z.string().default("https://nct.gov.kz"),

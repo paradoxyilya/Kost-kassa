@@ -1,3 +1,13 @@
 @import "tailwindcss";
 @import "@kassa/tokens/theme.css";
 @source "../../../packages/ui/src";
+
+/* высота нижней панели кабинета на телефоне. плавающие кнопки и тосты поднимаются на неё */
+:root {
+  --tabbar-h: 0px;
+}
+@media (max-width: 1023.98px) {
+  :root:has(.has-tabbar) {
+    --tabbar-h: calc(3.75rem + env(safe-area-inset-bottom));
+  }
+}

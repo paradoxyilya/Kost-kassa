@@ -12,5 +12,10 @@ coverage
 tsconfig.tsbuildinfo
 next-env.d.ts
 .expo-check
+/graphify-out/
 
 *.apk
+
+# копии базы с сервера: внутри данные компаний
+*.dump
+Запуск/backups/

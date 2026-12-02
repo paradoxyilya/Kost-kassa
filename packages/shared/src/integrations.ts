@@ -1,8 +1,6 @@
 import { z } from "zod";
 import { phoneSchema } from "./schemas";
 
-// ---------- открытый api ----------
-
 // что можно дать ключу. read - только смотреть, write - создавать
 export const API_SCOPES = ["products:read", "stock:read", "sales:read", "customers:read", "customers:write"] as const;
 export type ApiScope = (typeof API_SCOPES)[number];
@@ -12,8 +10,6 @@ export const apiKeyCreateSchema = z.object({
   scopes: z.array(z.enum(API_SCOPES)).min(1, "Выберите хотя бы одно право"),
 });
 export type ApiKeyCreateInput = z.infer<typeof apiKeyCreateSchema>;
-
-// ---------- вебхуки ----------
 
 export const WEBHOOK_EVENTS = ["sale.completed", "sale.refunded", "order.status_changed", "stock.low", "customer.created"] as const;
 export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number];
@@ -45,8 +41,6 @@ export const apiCustomerSchema = z.object({
   email: z.string().trim().email().max(200).optional(),
   marketingConsent: z.boolean().default(false),
 });
-
-// ---------- смс ----------
 
 export const SMS_PROVIDERS = ["test", "mobizon"] as const;
 export const smsSettingsSchema = z.object({
@@ -81,8 +75,6 @@ export function smsParts(text: string): number {
   return text.length <= single ? 1 : Math.ceil(text.length / part);
 }
 
-// ---------- телефония ----------
-
 // что присылает АТС на наш вебхук. поля называю как у большинства (Binotel, Zadarma, Sipuni)
 export const callEventSchema = z.object({
   externalId: z.string().trim().min(1).max(120),
@@ -100,8 +92,6 @@ export const callListSchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(50),
   customerId: z.string().uuid().optional(),
 });
-
-// ---------- ЭСФ (ИС ЭСФ КГД) ----------
 
 export const ESF_MODES = ["test", "prod"] as const;
 export const esfSettingsSchema = z.object({ mode: z.enum(ESF_MODES) });

@@ -271,7 +271,7 @@ export function AssistantWidget({ className }: { className?: string }) {
           type="button"
           onClick={() => setOpen(true)}
           aria-label={pendingSupport?.unread ? `${t("open")}. ${t("newReply")}` : t("open")}
-          className={cn("fixed right-4 bottom-4 z-40 flex h-12 items-center gap-2 rounded-full bg-accent px-4 text-base font-medium text-on-accent shadow-pop transition-colors duration-150 hover:bg-accent-hover sm:right-6 sm:bottom-6", className)}
+          className={cn("fixed right-4 bottom-[calc(1rem+var(--tabbar-h))] z-40 flex h-12 items-center gap-2 rounded-full bg-accent px-4 text-base font-medium text-on-accent shadow-pop transition-colors duration-150 hover:bg-accent-hover sm:right-6 sm:bottom-[calc(1.5rem+var(--tabbar-h))]", className)}
         >
           {pendingSupport ? <Headset size={20} /> : <MessageCircleQuestion size={20} />}
           <span className="hidden sm:inline">{pendingSupport ? t("supportTitle") : t("button")}</span>

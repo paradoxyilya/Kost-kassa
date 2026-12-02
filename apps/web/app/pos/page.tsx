@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Banknote, Check, Clock, CreditCard, Lock, Maximize, Minus, PauseCircle, Percent, Plus, QrCode, ScanBarcode, ShoppingBag, Split, Trash2, Undo2, UserPlus, Wallet, X } from "lucide-react";
-import { Badge, Button, cn, EmptyState, Field, formatMoney, formatNumber, IconButton, Input, Kbd, Modal, SearchInput, Segmented, useToast } from "@kassa/ui";
+import { Badge, Button, cn, EmptyState, Field, formatMoney, formatNumber, IconButton, Input, Kbd, Modal, SearchInput, Segmented, useConfirm, useToast } from "@kassa/ui";
 import { PseudoQr } from "@/components/pseudo-qr";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { useQuery } from "@tanstack/react-query";
@@ -82,6 +82,7 @@ export default function PosPage() {
   const data = useStoreData();
   const { t } = useI18n();
   const errText = useErrText();
+  const confirm = useConfirm();
   const [selectedRegister, setSelectedRegister] = useState("");
   const registers = useRegisters(!data.demo);
   if (data.isLoading || (!data.demo && registers.isLoading)) {
@@ -123,7 +124,7 @@ export default function PosPage() {
     );
   }
   return <>
-    {!data.demo && (registers.data?.length ?? 0) > 1 && <div className="border-b border-line bg-surface px-4 py-2"><label>{t("pos.register")}: <select value={register?.id} onChange={e => { if (window.confirm(t("pos.switchRegister"))) setSelectedRegister(e.target.value); }}>{registers.data?.map(r => <option key={r.id} value={r.id}>{r.branch.name} / {r.name}</option>)}</select></label></div>}
+    {!data.demo && (registers.data?.length ?? 0) > 1 && <div className="border-b border-line bg-surface px-4 py-2"><label className="flex items-center gap-2 text-sm text-ink-2">{t("pos.register")}: <select className="h-8 rounded-md border border-line-strong bg-surface px-2 text-sm text-ink" value={register?.id} onChange={e => { const next = e.target.value; void confirm({ title: t("pos.switchRegister") }).then(ok => { if (ok) setSelectedRegister(next); }); }}>{registers.data?.map(r => <option key={r.id} value={r.id}>{r.branch.name} / {r.name}</option>)}</select></label></div>}
     <PosScreen key={data.demo ? "demo" : register?.id} products={data.products} store={data.store} demo={data.demo} register={data.demo ? undefined : register} />
   </>;
 }
@@ -1207,7 +1208,7 @@ function CartPanel({
           )}
           <div className="mt-2 flex items-baseline justify-between">
             <dt className="text-md font-semibold text-ink">{t("pos.total")}</dt>
-            <dd className="num text-2xl font-semibold tracking-tight text-ink">{formatMoney(totals.total)}</dd>
+            <dd className="num text-2xl font-semibold tracking-tight text-ink pointer-coarse:text-3xl">{formatMoney(totals.total)}</dd>
           </div>
           <div className="flex justify-between text-xs text-ink-3">
             <dt>{vatRateBp ? t("pos.vatIncl", { p: vatRateBp / 100 }) : t("pos.noVat")}</dt>
@@ -1224,9 +1225,13 @@ function CartPanel({
             <Kbd desktopOnly className="ml-1">F4</Kbd>
           </Button>
         </div>
-        <Button variant="primary" size="xl" block disabled={empty} onClick={onPay} className="mt-2">
-          {t("pos.pay")}
-          <Kbd onAccent desktopOnly className="ml-1">F9</Kbd>
+        {/* на планшете и телефоне кнопка выше и с суммой: кассир видит, на сколько пробивает */}
+        <Button variant="primary" size="xl" block disabled={empty} onClick={onPay} className="mt-2 justify-between pointer-coarse:h-16 pointer-coarse:text-lg">
+          <span className="flex items-center gap-2">
+            {t("pos.pay")}
+            <Kbd onAccent desktopOnly className="ml-1">F9</Kbd>
+          </span>
+          {!empty && <span className="num font-semibold">{formatMoney(totals.total)}</span>}
         </Button>
       </div>
     </>

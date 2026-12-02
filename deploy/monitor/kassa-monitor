@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+url=${KASSA_HEALTH_URL:-https://kassa-kz.site/api/health}
+backup_dir=${KASSA_BACKUP_DIR:-/opt/kassa/backups}
+state_dir=${STATE_DIRECTORY:-/var/lib/kassa-monitor}
+
+site=failed
+if body=$(curl --fail --silent --show-error --max-time 12 "$url") &&
+  grep -Eq '^[[:space:]]*\{[[:space:]]*"status"[[:space:]]*:[[:space:]]*"ok"[[:space:]]*\}[[:space:]]*$' <<<"$body"; then
+  site=ok
+fi
+
+backup=stale
+# The nightly job runs at 03:30. Allow two hours beyond its daily interval.
+if [[ -d "$backup_dir" ]]; then
+  while IFS= read -r -d '' archive; do
+    if pg_restore --list "$archive" >/dev/null 2>&1; then
+      backup=ok
+      break
+    fi
+  done < <(find "$backup_dir" -maxdepth 1 -type f -name 'kassa-*.dump' -mmin -1560 -print0)
+fi
+
+temp=$(mktemp "$state_dir/status.XXXXXXXX")
+trap 'rm -f -- "$temp"' EXIT
+printf 'checked_at=%s\nsite=%s\nbackup=%s\n' "$(date -u +%s)" "$site" "$backup" >"$temp"
+chmod 0644 "$temp"
+mv -f -- "$temp" "$state_dir/status"
+printf 'Kassa: site=%s backup=%s\n' "$site" "$backup"
+[[ $site == ok && $backup == ok ]]

@@ -68,8 +68,6 @@ export class PosService {
     return reg;
   }
 
-  // ---------- кассы и смены ----------
-
   // кассы сотрудника + открытая смена и её итоги
   async registers(auth: OrgContext) {
     const regs = await this.prisma.cashRegister.findMany({
@@ -197,8 +195,6 @@ export class PosService {
     });
     return this.shiftView(auth, shiftId);
   }
-
-  // ---------- чеки ----------
 
   async createSale(auth: OrgContext, input: CreateSaleInput, serviceOrderId?: string) {
     // тот же чек второй раз (связь отвалилась, нажали дважды) - отдаём уже пробитый
@@ -552,8 +548,6 @@ export class PosService {
       })),
     };
   }
-
-  // ---------- возвраты ----------
 
   // возврат по чеку, весь или частично. деньги отдаём одним способом, товар обратно на склад кассы.
   // больше чем продали (с прошлыми возвратами) вернуть нельзя, сумма строки пропорционально оплаченному со скидкой

@@ -6,6 +6,7 @@ import { forbidden } from "../../common/errors";
 import { PrismaService } from "../../infra/prisma.service";
 
 const DAY = 86_400_000;
+const HEATMAP_DAYS = 28;
 const n = (v: unknown) => Number(v ?? 0);
 
 // сдвиг часового пояса в минутах (Asia/Almaty -> 300) на момент
@@ -69,7 +70,7 @@ export class ReportsService {
     const bucket = input.period === "today" ? Prisma.sql`EXTRACT(HOUR FROM ${local})::int` : Prisma.sql`(${local})::date`;
     const series = (w: Prisma.Sql) => this.prisma.$queryRaw<{ k: number | Date; revenue: bigint }[]>`SELECT ${bucket} AS k, SUM(${sg} * s.total) AS revenue FROM "Sale" s WHERE ${w} GROUP BY 1`;
 
-    const [[k], [p], curSeries, prevSeries, hours, top, payments, staff, byBranch, recent] = await Promise.all([
+    const [[k], [p], curSeries, prevSeries, hours, top, payments, staff, byBranch, recent, heat] = await Promise.all([
       kpi(cur),
       kpi(prev),
       series(cur),
@@ -93,6 +94,10 @@ export class ReportsService {
           (SELECT f.status::text FROM "FiscalReceipt" f WHERE f."saleId" = s.id) AS fiscal
         FROM "Sale" s JOIN "Membership" m ON m.id = s."cashierId" JOIN "User" u ON u.id = m."userId"
         WHERE ${cur} ORDER BY s."completedAt" DESC LIMIT 10`,
+      // тепловая карта не зависит от выбранного периода: последние 4 недели, по дню недели и часу
+      this.prisma.$queryRaw<{ dow: number; hour: number; receipts: bigint }[]>`
+        SELECT EXTRACT(DOW FROM ${local})::int AS dow, EXTRACT(HOUR FROM ${local})::int AS hour, COUNT(*) AS receipts
+        FROM "Sale" s WHERE ${where(new Date(r.to.getTime() - HEATMAP_DAYS * DAY), r.to)} AND s.type = 'SALE' GROUP BY 1, 2`,
     ]);
 
     const revenue = n(k?.revenue);
@@ -139,6 +144,7 @@ export class ReportsService {
       staff: staff.map((x) => ({ name: x.name, revenue: n(x.revenue), receipts: n(x.receipts) })),
       branches: byBranch.map((x) => ({ name: x.name, revenue: n(x.revenue) })),
       recent: recent.map((x) => ({ id: x.id, number: x.number, type: x.type, completedAt: x.completedAt, total: n(x.total), cashier: x.cashier, methods: x.methods, fiscal: x.fiscal })),
+      heatmap: { days: HEATMAP_DAYS, cells: heat.map((x) => ({ dow: n(x.dow), hour: n(x.hour), receipts: n(x.receipts) })) },
     };
   }
 }

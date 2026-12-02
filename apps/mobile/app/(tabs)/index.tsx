@@ -173,7 +173,6 @@ export default function Pos() {
     }
   };
 
-  // ---------- особые состояния ----------
   if (!can)
     return (
       <Screen title={m("tab.pos")}>
@@ -310,7 +309,6 @@ export default function Pos() {
       </Screen>
     );
 
-  // ---------- каталог ----------
   const q = search.trim().toLowerCase();
   const categories = [...new Set(catalog.map((p) => p.category).filter((x): x is string => !!x))];
   const found = catalog.filter((p) => (category === ALL || p.category === category) && (!q || `${p.name} ${p.barcode} ${p.sku}`.toLowerCase().includes(q)));
@@ -412,7 +410,6 @@ export default function Pos() {
         )}
       />
 
-      {/* ---------- оплата ---------- */}
       <Sheet
         open={checkout}
         onClose={() => setCheckout(false)}
