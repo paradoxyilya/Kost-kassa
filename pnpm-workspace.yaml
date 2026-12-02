@@ -1,3 +1,10 @@
 packages:
   - "apps/*"
   - "packages/*"
+
+overrides:
+  "cross-spawn@>=7.0.0 <7.1.0": 7.1.0
+  "next@15>postcss": 8.5.23
+  "@prisma/config@6>effect": 3.22.1
+  "@expo/cli>node-forge": 1.4.4
+  "metro-minify-terser>terser": 5.51.3
