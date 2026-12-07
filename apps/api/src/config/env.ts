@@ -31,6 +31,7 @@ const schema = z
   // redis под очереди bullmq, пока только показываю в админке жив он или нет
   REDIS_URL: z.string().optional(),
   PORT: z.coerce.number().int().default(4000),
+  API_BIND_ADDRESS: z.string().min(1).optional(),
   DATABASE_URL: z.string().min(1),
   APP_SECRET: z.string().min(32, "APP_SECRET должен быть не короче 32 символов"),
   WEB_URL: z.string().default("http://localhost:3000"),

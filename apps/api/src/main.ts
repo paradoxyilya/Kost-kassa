@@ -44,8 +44,13 @@ async function main() {
     });
   }
 
-  await app.listen(env().PORT);
-  new Logger("Kassa").log(`API: http://localhost:${env().PORT}${swaggerOn ? " · документация: /docs" : ""}`);
+  const { PORT, API_BIND_ADDRESS } = env();
+  if (API_BIND_ADDRESS) {
+    await app.listen(PORT, API_BIND_ADDRESS);
+  } else {
+    await app.listen(PORT);
+  }
+  new Logger("Kassa").log(`API: http://localhost:${PORT}${swaggerOn ? " · документация: /docs" : ""}`);
 }
 
 void main();
