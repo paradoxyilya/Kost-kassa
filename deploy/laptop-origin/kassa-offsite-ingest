@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+incoming=/var/lib/kassa-offsite/incoming
+archives=/var/lib/kassa-offsite/archives
+mkdir -p "$archives"
+shopt -s nullglob
+processed=0
+
+for file in "$incoming"/kassa-????-??-??-??????.dump "$incoming"/kassa-????-??-??-????.dump; do
+  base=$(basename "$file")
+  manifest="$file.sha256"
+  [[ -f "$manifest" ]] || continue
+  (cd "$incoming" && sha256sum -c "$base.sha256" >/dev/null)
+  [[ $(head -c 5 "$file") == PGDMP ]]
+  final="$archives/$base"
+  if [[ -e "$final" ]]; then
+    old=$(sha256sum "$final" | cut -d' ' -f1)
+    new=$(sha256sum "$file" | cut -d' ' -f1)
+    [[ $old == "$new" ]] || { printf 'Conflicting archive: %s\n' "$base" >&2; continue; }
+  else
+    install -o root -g root -m 0600 "$file" "$archives/.$base.pending"
+    install -o root -g root -m 0600 "$manifest" "$archives/.$base.sha256.pending"
+    mv "$archives/.$base.pending" "$final"
+    mv "$archives/.$base.sha256.pending" "$final.sha256"
+  fi
+  rm -f -- "$file" "$manifest"
+  ((processed+=1))
+done
+
+find "$archives" -maxdepth 1 -type f -name 'kassa-*.dump*' -mtime +30 -delete
+printf 'Offsite archives ingested: %s\n' "$processed"
