@@ -2,7 +2,7 @@
 set -euo pipefail
 
 url=${KASSA_HEALTH_URL:-https://kassa-kz.site/api/health}
-backup_dir=${KASSA_BACKUP_DIR:-/opt/kassa/backups}
+backup_dir=${KASSA_BACKUP_DIR:-/var/lib/kassa-offsite/archives}
 state_dir=${STATE_DIRECTORY:-/var/lib/kassa-monitor}
 
 site=failed
@@ -12,10 +12,12 @@ if body=$(curl --fail --silent --show-error --max-time 12 "$url") &&
 fi
 
 backup=stale
-# The nightly job runs at 03:30. Allow two hours beyond its daily interval.
+# Laptop backups run daily. Allow two hours beyond the daily interval.
 if [[ -d "$backup_dir" ]]; then
   while IFS= read -r -d '' archive; do
-    if pg_restore --list "$archive" >/dev/null 2>&1; then
+    base=$(basename "$archive")
+    if [[ -s "$archive" && $(head -c 5 "$archive") == PGDMP && -f "$archive.sha256" ]] &&
+      (cd "$backup_dir" && sha256sum -c "$base.sha256" >/dev/null 2>&1); then
       backup=ok
       break
     fi

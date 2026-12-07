@@ -1,0 +1,12 @@
+[Unit]
+Description=Validate and retain Kassa offsite backups
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/kassa-offsite-ingest
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/kassa-offsite/incoming /var/lib/kassa-offsite/archives
