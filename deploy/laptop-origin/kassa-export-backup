@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+set -euo pipefail
+export LC_ALL=C
+
+backup_dir=/var/lib/kassa-offsite/archives
+mapfile -t backups < <(find "$backup_dir" -maxdepth 1 -type f -name 'kassa-*.dump' -mmin -1560 -printf '%f\n' | sort -r)
+(( ${#backups[@]} > 0 ))
+name=${backups[0]}
+[[ $name =~ ^kassa-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{4}([0-9]{2})?\.dump$ ]]
+archive=$backup_dir/$name
+(cd "$backup_dir" && sha256sum -c "$name.sha256" >/dev/null)
+[[ $(head -c 5 "$archive") == PGDMP ]]
+printf '%s\n' "$name"
+sha256sum "$archive" | cut -d' ' -f1
+base64 "$archive"
